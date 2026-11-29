@@ -197,7 +197,8 @@ Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, an
     const cooling = S.moveCool > 0; if (cooling) S.moveCool--;
     if (cooling || S.eventRun || !G.story.present() || !(opening || PRE.test(text))) return null;
     const who = S.talk || 'yui', name = who === 'yui' ? 'Yui' : CAST[who].en;
-    const a = SOCIAL.find(x => x.stat === await classify(text, opening, name));
+    const mv = await classify(text, opening, name);
+    const a = SOCIAL.find(x => x.stat === mv);
     if (!a) return null;
     G.toast(t('moment', t('st_' + a.stat)), 1600);
     const bond = (who === 'yui' ? S.affection / 20 : (S.rel[who] || 0) / 10) * .1 + (who === 'yui' ? ({ happy: .05, annoyed: -.05 }[G.moodId()] || 0) : 0);
