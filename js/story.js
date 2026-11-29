@@ -1,4 +1,4 @@
-// js/story.js: immersive story page, day cycle, event beats, gifts, streaming Gemini roleplay
+// js/story.js: immersive story page, day cycle, events, quick replies, skipping class, streaming Gemini roleplay
 (() => {
   const { $, $$, clamp, S } = G, t = (...a) => G.t(...a), L = () => G.settings.lang;
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -8,6 +8,7 @@
   const OUTDOOR = ['street', 'school_gate', 'park', 'rooftop'], WX = { clear: '☀️', cloudy: '☁️', rain: '🌧️' };
   const DAILY_Q = ['What did you eat for breakfast?', 'What is your favourite food?', 'What do you do when you cannot sleep?', 'Which subject do you secretly like?',
     'What is something you are bad at?', 'If you had a free weekend, where would you go?', 'What music do you listen to?', 'What is your favourite season?'];
+  const VIBES = G.VIBES, FIT = G.VIBE_FIT;
 
   // ---------- day cycle ----------
   const SLOTS = [
@@ -23,7 +24,7 @@
     { id: 'skip', start: 0, end: 945, turns: 3, loc: null, choose: 'map', yui: false, next: 5, fixed: 25, note: 'The player is skipping school and is free to wander town. Yui is NOT here; she is still at school.' }
   ];
   const CHOICES = {
-    lunch: [{ loc: 'cafeteria', k: 'lunch_cafeteria' }, { loc: 'rooftop', k: 'lunch_rooftop', minAff: 6 }, { loc: 'classroom', k: 'lunch_classroom' }],
+    lunch: [{ loc: 'cafeteria', k: 'lunch_cafeteria' }, { loc: 'rooftop', k: 'lunch_rooftop', minAff: 6 }, { loc: 'classroom', k: 'lunch_classroom' }, { act: 'skip', k: 'lunch_skip' }],
     after: [{ loc: 'park', k: 'after_park' }, { loc: 'library', k: 'after_library' }, { act: 'map', k: 'after_map' }, { skip: true, k: 'after_home' }],
     map: [{ act: 'map', k: 'after_map' }, { skip: true, k: 'stay_home' }],
     night: [{ act: 'text', k: 'night_text' }, { act: 'sleep', k: 'night_sleep' }, { act: 'map', k: 'after_map' }]
@@ -41,24 +42,27 @@
     { id: 'wwake', start: 480, end: 540, turns: 3, loc: 'bedroom', yui: false, note: 'Weekend morning, no school. The player wakes up late at home. Yui is NOT here. Narrate the lazy morning and the free day ahead.' },
     { id: 'wam', start: 540, end: 780, turns: 6, loc: null, choose: 'map', yui: true, note: 'A free weekend morning in town.' },
     { id: 'wpm', start: 780, end: 1080, turns: 6, loc: null, choose: 'map', yui: true, note: 'A free weekend afternoon in town.' }];
-  [...SLOTS, ...WE].forEach(s => { if (s.turns < 99) s.turns *= PACE; });
+  [...SLOTS, ...WE].forEach(s => { if (s.turns < 99) s.turns = Math.max(2, Math.round(s.turns * PACE)); });
   const WE_SLOTS = [...WE, SLOTS[6], SLOTS[7]];
   const DOW = { en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ja: ['月', '火', '水', '木', '金', '土', '日'] };
   G.weekend = () => (S.day - 1) % 7 >= 5;
   G.dow = () => DOW[L()][(S.day - 1) % 7];
   const slot = () => (G.weekend() ? WE_SLOTS : SLOTS)[S.slot];
   const present = () => !!S.eventRun || S.phone || !!S.talk || (slot().yui && (G.yuiHere ? G.yuiHere() : true));
-  const activeEvent = () => S.eventRun && [...G.EVENTS, ...(G.NPC_EVENTS || [])].find(e => e.id === S.eventRun.id);
-  let busy = false, rendered = false, lastSpeech = '';
+  const activeEvent = () => S.eventRun && G.allEvents().find(e => e.id === S.eventRun.id);
+  const evChoices = ev => ev.choices || (ev.choice ? [ev.choice] : []);
+  const setupOf = ev => (typeof ev.setup === 'function' ? ev.setup() : ev.setup);
+  const canSkip = () => !G.weekend() && ['commute', 'am', 'lunch', 'pm'].includes(slot().id) && !S.eventRun;
+  let busy = false, rendered = false, lastSpeech = '', idleT, nudges = 0;
 
   // ---------- DOM ----------
   const page = el('section', 'page story', `
     <div class="scene" id="scene"><div class="env" id="env"></div><img class="yui" id="yui" alt="Yui" src="assets/main-character.png"><div class="emote" id="emote" aria-hidden="true"></div>
-      <div class="scene-hud"><span class="chip" id="hudLoc"></span><span class="chip" id="hudTime"></span><span class="chip" id="hudWx"></span></div></div>
+      <div class="scene-hud"><span class="chip" id="hudLoc"></span><span class="chip" id="hudTime"></span><span class="chip" id="hudWx"></span><span class="chip" id="hudQuest" hidden></span></div></div>
     <div class="panel"><div class="panel-head"><div><h2 class="chat-title" data-t="chat_title"></h2><div class="sub" id="hudStage"></div></div>
       <div class="head-btns"><button class="chip-btn" data-route="/home" data-t="home_btn"></button><button class="chip-btn" data-route="/menu" data-t="menu_btn"></button></div></div>
       <div class="log" id="log" role="log" aria-live="polite"></div><div class="choices" id="choices" hidden></div>
-      <div class="toolbar"><button class="chip-btn" id="giftBtn" type="button"></button><button class="chip-btn" id="moveBtn" type="button"></button></div>
+      <div class="toolbar"><button class="chip-btn" id="giftBtn" type="button"></button><button class="chip-btn" id="moveBtn" type="button"></button><button class="chip-btn" id="skipBtn" type="button"></button></div>
       <div class="gift-pop" id="giftPop" hidden></div>
       <form class="composer" id="composer"><input id="said" maxlength="300" autocomplete="off" aria-label="Message"><button type="submit" class="send" id="sendBtn"></button></form></div>`);
   page.id = 'storyPage'; G.game.appendChild(page);
@@ -71,14 +75,19 @@
     const sk = $('#skipBtn', page); sk.textContent = '🚪 ' + t('skip_btn'); sk.hidden = !canSkip();
     $('#hudStage', page).textContent = `${t('stage')[G.stageIdx(S.affection)]} · ♡ ${S.affection}/${G.AFF_MAX} · ${t('slot_' + slot().id)}`;
   };
-  const setBusy = b => { busy = b; said.disabled = b; $('#sendBtn', page).disabled = b; $('#moveBtn', page).disabled = b || !!S.pendingChoice || !!S.eventRun; $('#giftBtn', page).disabled = b; };
-  
+  const setBusy = b => {
+    busy = b; said.disabled = b; $('#sendBtn', page).disabled = b;
+    $('#moveBtn', page).disabled = b || !!S.pendingChoice || !!S.eventRun; $('#skipBtn', page).disabled = b || !!S.pendingChoice || !!S.eventRun;
+    $('#giftBtn', page).disabled = b;
+  };
+
   let px;
   function updateScene() {
     const hour = Math.floor(S.minute / 60), sc = $('#scene', page), loc = S.phone ? 'yui_room' : S.loc;
     (px ||= G.pixelMount($('#env', page))).set(loc, hour, S.weather);
     sc.dataset.wx = S.weather; sc.dataset.out = OUTDOOR.includes(S.loc) && !S.phone ? 1 : 0;
     $('#hudLoc', page).textContent = t('loc_' + loc); $('#hudTime', page).textContent = `${t('day')} ${S.day} (${G.dow()}) · ${G.clock()}`; $('#hudWx', page).textContent = WX[S.weather] || '';
+    const q = G.questHint?.() || '', qe = $('#hudQuest', page); qe.textContent = q ? '📜 ' + q : ''; qe.hidden = !q;
     $('#yui', page).classList.toggle('away', !present());
     labelUi(); G.renderState();
     G.emit('scene');
@@ -93,11 +102,19 @@
   const scrollEnd = () => { log.scrollTop = log.scrollHeight; };
   function addPlayer(text) { log.append(el('div', 'entry player', esc(text))); scrollEnd(); }
   function addSep(text) { log.append(el('div', 'entry sep', esc(text))); scrollEnd(); }
+  const sep = text => { S.entries.push({ k: 's', text }); addSep(text); };
   function addStatic(e) {
     if (e.k === 'p') return addPlayer(e.text);
     if (e.k === 's') return addSep(e.text);
     if (e.k !== 'y') return;
-    log.append(el('div', 'entry yui', `<p class="entry-n">${esc(e.n || '')}</p>${e.s ? `<div class="entry-s"><span class="who">${esc(e.who || 'Yui')}</span><span class="txt">${esc(e.s)}</span></div>` : ''}${e.t && L() === 'ja' && G.settings.subs ? `<p class="entry-t">${esc(e.t)}</p>` : ''}`));
+    const showT = L() === 'ja' && G.settings.subs; let prev = '';
+    (e.segs || []).forEach(s => {
+      if (!s.text) return;
+      const tr = showT && s.t ? `<p class="entry-t">${esc(s.t)}</p>` : '';
+      if (s.k === 'n') log.append(el('div', 'entry yui', `<p class="entry-n">${esc(s.text)}</p>${tr}`));
+      else log.append(el('div', 'entry yui' + (prev === 's' ? ' cont' : ''), `<div class="entry-s live">${prev === 's' ? '' : `<span class="who">${esc(e.who || 'Yui')}</span>`}<span class="txt">${esc(s.text)}</span></div>${tr}`));
+      prev = s.k;
+    });
   }
   const newYuiEntry = () => {
     const d = el('div', 'entry yui', `<div class="typing" aria-label="${t('thinking')}"><i></i><i></i><i></i></div>`);
@@ -106,24 +123,85 @@
     return d;
   };
 
-  // typewriter that follows a streaming transcript (narration -> speech -> translation)
+  // ---------- reply parser: tolerant of wrong closing tags, stray HTML and leaked JSON ----------
+  const TAGS = /<(\/?)(n|s|t|m|p|br)\s*\/?>/gi;
+  const stripTags = s => s.replace(/<\/?[a-z][^>]*>/gi, '').replace(/<\/?[a-z]*$/i, '');
+  function parseScript(txt) {
+    const out = [], all = []; let cur = null, last = 0, meta = null, stray = '', m;
+    const feed = chunk => { if (cur) cur.text += chunk; else stray += chunk; };
+    TAGS.lastIndex = 0;
+    while ((m = TAGS.exec(txt))) {
+      feed(txt.slice(last, m.index)); last = TAGS.lastIndex;
+      const tag = m[2].toLowerCase();
+      if (tag === 'br') { feed('\n'); continue; }
+      if (m[1]) { if (cur) { cur.closed = true; cur = null; } continue; } // any closing tag (even a wrong one like </p>) ends the open block
+      if (tag === 'p') continue;
+      if (cur) cur.closed = true;
+      all.push(cur = { k: tag, text: '', closed: false });
+    }
+    feed(txt.slice(last));
+    all.forEach(s => {
+      if (s.k === 'm') { meta = { text: s.text.replace(/^\s+/, ''), closed: s.closed }; return; }
+      const j = s.text.search(/\{\s*"(?:emotion|affection_delta|replies)"/); // JSON that leaked outside <m>
+      if (j >= 0) { meta ||= { text: s.text.slice(j), closed: s.closed }; s.text = s.text.slice(0, j); }
+      s.text = stripTags(s.text).replace(/^\s+/, ''); if (s.closed) s.text = s.text.trimEnd();
+      if (s.k === 't') { const p = out[out.length - 1]; if (p) { p.t = s.text; p.tClosed = s.closed; } }
+      else out.push({ k: s.k, text: s.text, t: '', tClosed: false, closed: s.closed });
+    });
+    if (!meta) { const j = stray.search(/\{\s*"(?:emotion|affection_delta|replies)"/); if (j >= 0) meta = { text: stray.slice(j), closed: false }; }
+    const segs = out.filter(s => s.text);
+    if (!segs.length && !meta && txt.trim() && !/^\s*<\/?[a-z]*$/i.test(txt)) { const x = stripTags(txt).trim(); if (x) segs.push({ k: 's', text: x, t: '', tClosed: false, closed: false }); }
+    return { segs: segs.slice(0, 6), m: meta || { text: '', closed: false } };
+  }
+  const parseMeta = m => { const s = String((m && m.text) || '').replace(/```json|```/g, ''); for (const x of [s, (s.match(/\{[\s\S]*\}/) || [''])[0]]) { try { return JSON.parse(x); } catch { /* try next */ } } return {}; };
+  G.parseScript = parseScript;
+  // what the model sees as history: always clean, never its own raw (possibly malformed) output
+  const canon = e => {
+    const segs = e.segs || [{ k: 'n', text: e.n || '' }, { k: 's', text: e.s || '' }];
+    return segs.filter(s => s.text).map(s => `<${s.k}>${s.text}</${s.k}>${s.t ? `<t>${s.t}</t>` : ''}`).join('') + `<m>{"emotion":"${e.em || 'neutral'}","affection_delta":0,"memory":"","emote":"","opening":"","replies":[]}</m>`;
+  };
+  const flat = e => (e.segs || []).map(s => (s.k === 's' ? `"${s.text}"` : s.text)).join(' ');
+  // heal old saves: re-parse the stored raw text once
+  const healEntry = e => {
+    if (e.k !== 'y' || e.segs) return;
+    const p = parseScript(e.raw || `<n>${e.n || ''}</n><s>${e.s || ''}</s>`);
+    e.segs = p.segs.map(({ k, text, t }) => ({ k, text, t })); delete e.raw; delete e.n; delete e.s; delete e.t;
+  };
+  S.entries.forEach(healEntry);
+
+  // ---------- typewriter: each speech bubble is its own log entry, with a "typing..." pause between them ----------
   function typewriter(root) {
-    const T = { n: { el: $('.entry-n', root) }, s: { el: $('.txt', root) }, t: { el: $('.entry-t', root) } }, order = ['n', 's', 't'];
-    order.forEach(k => Object.assign(T[k], { target: '', pos: 0, closed: false }));
-    let acc = 0, last = performance.now(), ended = false, skip = false, resolve; const done = new Promise(r => { resolve = r; });
-    root.addEventListener('click', () => { skip = true; });
+    const R = [], made = [], who = esc(G.speakerName?.() || 'Yui');
+    const dots = '<div class="typing" aria-hidden="true"><i></i><i></i><i></i></div>';
+    let acc = 0, last = performance.now(), ended = false, skip = false, dead = false, resolve; const done = new Promise(r => { resolve = r; });
+    const bind = e => e.addEventListener('click', () => { skip = true; });
+    bind(root);
+    const build = (s, i) => {
+      s.e = i ? el('div', 'entry yui cont', dots) : root;
+      if (i) { log.append(s.e); made.push(s.e); bind(s.e); G.sfx('pop'); scrollEnd(); }
+      const prevS = i && R[i - 1].k === 's';
+      s.main = el(s.k === 'n' ? 'p' : 'div', s.k === 'n' ? 'entry-n' : 'entry-s live', s.k === 'n' ? '' : `${prevS ? '' : `<span class="who">${who}</span>`}<span class="txt"></span>`);
+      s.tEl = el('p', 'entry-t', '');
+      s.e.append(s.main, s.tEl);
+      s.f[0].el = s.k === 'n' ? s.main : s.main.querySelector('.txt'); s.f[1].el = s.tEl; s.built = true;
+    };
     const loop = now => {
+      if (dead) return;
       const dt = Math.min(.1, (now - last) / 1000); last = now;
       const fast = skip || G.cps() === Infinity || document.hidden; let budget;
       if (fast) budget = Infinity; else { acc += dt * G.cps(); budget = Math.floor(acc); acc -= budget; }
       let finished = true;
-      for (const k of order) {
-        const x = T[k];
-        if (x.pos < x.target.length) {
-          const step = Math.min(x.target.length - x.pos, budget); x.pos += step; budget -= step;
-          x.el.textContent = x.target.slice(0, x.pos); root.classList.add('has-' + k, 'started');
+      outer: for (let i = 0; i < R.length; i++) {
+        const s = R[i];
+        if (!s.built) {
+          if (i > 0 && !fast) s.readyAt = now + Math.min(1100, 350 + R[i - 1].f[0].target.length * 14); // pause between bubbles
+          build(s, i);
         }
-        if (x.pos < x.target.length || !(x.closed || ended)) { finished = false; break; }
+        if (!fast && s.readyAt && now < s.readyAt) { finished = false; break; }
+        for (const f of s.f) {
+          if (f.pos < f.target.length) { const step = Math.min(f.target.length - f.pos, budget); f.pos += step; budget -= step; f.el.textContent = f.target.slice(0, f.pos); s.e.classList.add('started'); }
+          if (f.pos < f.target.length || !(f.closed || ended)) { finished = false; break outer; }
+        }
       }
       scrollEnd();
       if (finished && ended) return resolve();
@@ -132,25 +210,19 @@
     const schedule = f => (document.hidden ? setTimeout(() => f(performance.now()), 200) : requestAnimationFrame(f));
     schedule(loop);
     return {
-      feed(p) { order.forEach(k => { const show = k !== 't' || (L() === 'ja' && G.settings.subs); T[k].target = show ? p[k].text : ''; T[k].closed = p[k].closed; }); },
-      end() { ended = true; root.classList.add('started'); }, done
+      feed(p) {
+        const showT = L() === 'ja' && G.settings.subs;
+        p.segs.forEach((g, i) => {
+          const s = R[i] ||= { k: g.k, f: [{ target: '', pos: 0, closed: false }, { target: '', pos: 0, closed: false }] };
+          s.f[0].target = g.text; s.f[0].closed = g.closed;
+          s.f[1].target = showT ? g.t : ''; s.f[1].closed = g.tClosed || i < p.segs.length - 1;
+        });
+      },
+      end() { ended = true; root.classList.add('started'); },
+      destroy() { dead = true; made.forEach(e => e.remove()); resolve(); },
+      done
     };
   }
-
-  // ---------- tagged reply parser (works on partial streams) ----------
-  function parseTagged(txt) {
-    const get = tag => {
-      const i = txt.indexOf(`<${tag}>`); if (i < 0) return { text: '', closed: false };
-      const s = i + tag.length + 2, j = txt.indexOf(`</${tag}>`, s), raw = j < 0 ? txt.slice(s) : txt.slice(s, j);
-      let text = raw.replace(/<[^>]*$/, '').replace(/^\s+/, ''); if (j >= 0) text = text.replace(/\s+$/, '');
-      return { text, closed: j >= 0 };
-    };
-    const out = { n: get('n'), s: get('s'), t: get('t'), m: get('m') };
-    if (!txt.includes('<n>') && !txt.includes('<s>') && txt.trim() && !/^\s*<[a-z]*$/.test(txt)) out.s = { text: txt.trim(), closed: false };
-    return out;
-  }
-  const parseMeta = m => { try { return JSON.parse(m.text.replace(/```json|```/g, '')); } catch { return {}; } };
-  G._parseTagged = parseTagged;
 
   // ---------- Gemini streaming with model fallback ----------
   async function streamGemini(system, contents, onText) {
@@ -193,13 +265,12 @@
     throw err || new Error('All models failed');
   }
 
-
   // ---------- prompt ----------
   function buildSystem(c) {
     const lang = L(), si = G.stageIdx(S.affection), sl = slot(), ev = c.ev, loc = G.STR.en['loc_' + (S.phone ? 'yui_room' : S.loc)];
     const langRule = lang === 'ja'
-      ? 'Write the narration and Yui\'s speech in natural Japanese (casual tsundere speech: べ、別に…, ばか, 〜なんだから). Put a short natural English translation of narration+speech in <t>.'
-      : 'Write in English, with the occasional Japanese interjection from Yui (e.g. べ、別に, ばか). Leave <t> empty.';
+      ? 'Write the narration and Yui\'s speech in natural Japanese (casual tsundere speech: べ、別に…, ばか, 〜なんだから). Translations go in <t> tags (see TRANSLATION below).'
+      : 'Write in English, with the occasional Japanese interjection from Yui (e.g. べ、別に, ばか).';
     return `You are the narrator and Yui in an immersive, wholesome high-school slice-of-life dating sim. Yui is a 17-year-old Japanese classmate and a classic tsundere: proud, brash, easily flustered, quick to deny her feelings ("I-it's not like...", "b-baka"), but secretly curious about the player and caring. The player is a classmate${S.username ? ` called "${S.username}"` : ''}. Make it feel like a story, not a chatbot.
 
 SCENE NOW: day ${S.day}, ${G.clock()} (${G.period(Math.floor(S.minute / 60))}), weather: ${S.weather}, location: ${loc}. Phase of day: ${sl.id}. ${sl.note}
@@ -207,7 +278,7 @@ ${S.phone ? 'The player is TEXTING Yui from home late at night. Yui is in her ow
 YUI PRESENT: ${present() ? 'yes' : 'NO. She is not here: leave <s> empty and narrate only the environment, the time passing and the player\'s surroundings.'}
 RELATIONSHIP: ${G.tl('en', 'stage')[si]} (affection ${S.affection}/${G.AFF_MAX}). ${(G.STAGE_BRIEF || STAGE_BRIEF)[si]}
 MOOD: ${MOOD_BRIEF[G.moodId()]} Time-of-day matters: grumpy and half-asleep in the morning, softer and more guarded-down late at night.
-${ev ? `SPECIAL EVENT: "${ev.title.en}". ${ev.setup}` : ''}${c.beat ? `\nSTORY BEAT FOR THIS REPLY (make it happen naturally): ${c.beat}` : ''}${c.note ? `\nPLAYER CHOICE JUST MADE: ${c.note}` : ''}
+${ev ? `SPECIAL EVENT: "${ev.title.en}". ${setupOf(ev)}` : ''}${c.beat ? `\nSTORY BEAT FOR THIS REPLY (make it happen naturally): ${c.beat}` : ''}${c.note ? `\nPLAYER CHOICE JUST MADE: ${c.note}` : ''}
 TIME PASSES: about ${c.minutes || 0} minutes passed since your last reply; mention it only if natural.
 ${c.gift ? `PLAYER JUST GAVE ${(G.speakerName?.() || 'Yui').toUpperCase()} A GIFT: ${c.gift.tag} (rarity ${c.gift.r}). React in character: flustered denial, secret delight, and remember it. Gifts raise affection by about ${c.gift.r === 'SSR' ? 2 : 1}.` : ''}
 ${c.daily ? `DAILY QUESTION: sometime this reply or soon, Yui asks the player, in her tsundere way: "${c.daily}". Ask it only once.` : ''}
@@ -216,6 +287,11 @@ THINGS YUI HAS LEARNED ABOUT THE PLAYER: ${S.memories.length ? S.memories.join('
 GIFTS ALREADY GIVEN: ${S.gifts.length ? S.gifts.slice(-6).join(', ') : 'none'}. She may reference them ("I'm not wearing this because I like it").
 STORY SO FAR (long-term memory, treat as true): ${S.storyFacts.length ? S.storyFacts.join(' | ') : 'nothing yet'}
 ${G.promptExtra ? G.promptExtra(c) : ''}
+
+INITIATIVE: the character the player is talking to (normally Yui) LEADS the scene and is not an answering machine. In most replies she should move things forward herself: ask the player something about their life, propose a plan or a place, offer something (a bento, notes, a dare), bring up a topic of her own, or call out what the player is doing. Never end two replies in a row with the same kind of question. If the player gives a lazy one-word answer, tease them and take over the conversation.
+${S.talk ? '' : `YUI'S LIFE (topics she may raise): ${G.YUI_LIFE}`}
+${c.agenda ? `AGENDA FOR THIS REPLY (work it in naturally, in her tsundere way): ${c.agenda}` : ''}
+${c.vibe ? `PLAYER'S TONE: the player picked a ${c.vibe} response (chill = calm, steady, kind; nonchalant = unbothered, deadpan; playful = teasing, joking). React to that tone.` : ''}
 
 INPUT: lines from the player in *asterisks* are actions; other text is speech. Lines starting with [Director] are stage directions, not the player speaking: narrate them. Never speak or act for the player.
 
@@ -239,7 +315,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     const arr = [], push = (role, text) => { const l = arr[arr.length - 1]; if (l && l.role === role) l.parts[0].text += '\n' + text; else arr.push({ role, parts: [{ text }] }); };
     S.entries.slice(-18).forEach(e => {
       if (e.k === 'p') push('user', e.text); else if (e.k === 'd') push('user', '[Director] ' + e.text);
-      else if (e.k === 'y') push('model', e.raw || `<n>${e.n}</n><s>${e.s}</s>`);
+      else if (e.k === 'y') push('model', canon(e));
     });
     if (!arr.length || arr[0].role !== 'user') arr.unshift({ role: 'user', parts: [{ text: '[Director] Begin.' }] });
     return arr;
@@ -247,14 +323,18 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   function buildCtx(extra) {
     const ev = activeEvent(), c = { ...extra, ev }; c.minutes = extra.minutes || 0;
     if (ev) { const i = S.eventRun.k - 1; c.beat = i < 0 ? '' : i < ev.beats.length ? ev.beats[i] : 'CLOSING: wrap the scene up naturally and gently. This is the last reply of the scene.'; }
-    if (present() && S.dailyAsked !== S.day && !ev && slot().id !== 'wake') c.daily = S.dailyQ && !S.talk || DAILY_Q[0];
-    if (present() && !S.greeted && !ev) c.returning = { away: S.awayDays, streak: S.streak } && !S.talk;
+    if (present() && !S.talk && !ev) {
+      if (S.dailyAsked !== S.day && slot().id !== 'wake') c.daily = S.dailyQ || DAILY_Q[0];
+      if (!S.greeted) c.returning = { away: S.awayDays, streak: S.streak };
+    }
+    if (!ev && !c.gift && !c.daily && !c.returning) c.agenda = G.agenda?.() || '';
+    Object.assign(c, G.ctxExtra?.(c) || {}); // outfit reactions etc. (systems.js)
     return c;
   }
 
   async function summarize() {
     if (!G.getKey()) return;
-    const scenes = S.entries.slice(-24).map(e => e.k === 'p' ? `Player: ${e.text}` : e.k === 'y' ? `${e.who || 'Yui'}: ${e.n} "${e.s}"` : e.k === 'd' ? `[Director] ${e.text}` : '').filter(Boolean).join('\n');
+    const scenes = S.entries.slice(-24).map(e => e.k === 'p' ? `Player: ${e.text}` : e.k === 'y' ? `${e.who || 'Yui'}: ${flat(e)}` : e.k === 'd' ? `[Director] ${e.text}` : '').filter(Boolean).join('\n');
     const prompt = `You maintain the long-term memory of a slice-of-life dating sim.\nCurrent facts:\n${S.storyFacts.map(f => '- ' + f).join('\n') || '(none)'}\n\nRecent scenes:\n${scenes}\n\nReturn ONLY a JSON array of strings: the updated fact list. Keep still-important old facts, merge duplicates, and add 3-5 new facts from the recent scenes (promises, secrets, plot beats, relationships, things the player did or said). Max 12 facts, each under 20 words, in English.`;
     for (const model of [...G.MODELS].reverse()) { // fallback model first, to spare the main one
       try {
@@ -274,18 +354,28 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   async function yuiTurn(c) {
     const d = newYuiEntry(), tw = typewriter(d); let parsed;
     try {
-      const res = await streamGemini(buildSystem(c), toContents(), txt => { parsed = parseTagged(txt); tw.feed(parsed); });
-      parsed = parseTagged(res.text); tw.feed(parsed); tw.end(); await tw.done;
+      const res = await streamGemini(buildSystem(c), toContents(), txt => { parsed = parseScript(txt); tw.feed(parsed); });
+      parsed = parseScript(res.text);
+      if (!parsed.segs.length) throw new Error('Unparseable reply');
+      tw.feed(parsed); tw.end(); await tw.done;
       const m = parseMeta(parsed.m), em = ['neutral', 'flustered', 'annoyed', 'smug', 'soft', 'sad', 'happy'].includes(m.emotion) ? m.emotion : 'neutral';
+      const speech = parsed.segs.filter(s => s.k === 's');
       let delta = clamp(Math.round(Number(m.affection_delta) || 0), -2, 2); if (S.affection <= 3) delta = Math.min(delta, 1);
       if (c.gift) delta = Math.max(delta, 1);
+      if (c.minDelta) delta = Math.max(delta, c.minDelta);
+      let fit = false;
+      if (c.vibe) { G.addXp(c.vibe, 2); if (!S.talk && FIT[G.moodId()] === c.vibe) { delta = Math.max(delta, 1); fit = true; } }
       if (c.forceDelta != null) delta = c.forceDelta;
       if (S.talk) { G.npcRel(S.talk, delta); delta = 0; }
       const before = G.stageIdx(S.affection); delta = G.addAff(delta, { free: !!(c.gift || c.forceDelta != null || c.minDelta || S.eventRun) });
       if (m.memory && !S.memories.includes(m.memory)) S.memories = [String(m.memory).slice(0, 80), ...S.memories].slice(0, 10);
       if (c.daily) S.dailyAsked = S.day; if (c.returning) S.greeted = true;
-      S.entries.push({ k: 'y', n: parsed.n.text, s: parsed.s.text, t: parsed.t.text, raw: res.text.slice(0, 1200), who: G.speakerName?.() || 'Yui', em });
-      lastSpeech = parsed.s.text || lastSpeech;
+      const reps = (Array.isArray(m.replies) ? m.replies : []).filter(r => r && VIBES.includes(r.vibe) && String(r.text || '').trim()).slice(0, 3).map(r => ({ vibe: r.vibe, text: String(r.text).trim().slice(0, 80) }));
+      S.quick = speech.length ? reps : [];
+      S.opening = ['charm', 'wit', 'grit', 'craft'].includes(m.opening) && S.moveCool <= 0 ? m.opening : '';
+      S.entries.push({ k: 'y', segs: parsed.segs.map(({ k, text, t }) => ({ k, text, t })), who: G.speakerName?.() || 'Yui', em });
+      if (fit) sep(t('vibe_fit'));
+      lastSpeech = speech.length ? speech[speech.length - 1].text : lastSpeech;
       setEmotion(em, m.emote); G.voice(em);
       if (delta > 0) { G.sfx('chime'); G.toast(t('aff_up', delta)); const r = $('#scene', page).getBoundingClientRect(); G.burst(r.left + r.width * .6, r.top + r.height * .35, 4 + delta * 2); }
       else if (delta < 0) G.toast(t('aff_down', delta));
@@ -296,7 +386,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
       if (++S.sumTurns >= 10) { S.sumTurns = 0; summarize(); }
       G.save(); updateScene(); return true;
     } catch (e) {
-      d.remove(); G.sfx('error'); console.warn('yuiTurn failed', e);
+      tw.destroy(); d.remove(); G.sfx('error'); console.warn('yuiTurn failed', e);
       const bad = e.status === 401 || e.status === 403 || /API key|API_KEY/i.test(e.detail || '');
       if (bad) { G.clearKey(); G.showGate('invalid'); }
       const box2 = el('div', 'entry err', `${esc(t('err'))} <button class="chip-btn" type="button">${t('retry')}</button>`); log.append(box2); scrollEnd();
@@ -313,7 +403,8 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   }
   async function run(playerText, ctxIn, direct, extra) {
     if (busy) return G.toast(t('busy'));
-    setBusy(true); box.hidden = true; $('#giftPop', page).hidden = true; let ok = true;
+    setBusy(true); box.hidden = true; $('#giftPop', page).hidden = true; S.quick = []; clearTimeout(idleT); let ok = true;
+    if (playerText) nudges = 0;
     try {
       let c = ctxIn;
       if (!c) {
@@ -325,6 +416,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
       updateScene(); ok = await yuiTurn(c);
     } finally { setBusy(false); }
     if (ok) await after();
+    armIdle();
   }
   const send = (text, extra) => run(text, null, undefined, extra);
   const director = (text, extra) => run(null, null, text, extra);
@@ -341,19 +433,28 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
 
   async function after() {
     const sl = slot(), ev = activeEvent();
+    if (S.eventRun && !ev) { S.eventRun = null; G.save(); }
     if (ev) {
-      if (S.eventRun.k === ev.choice.at + 1 && !S.eventRun.picked) { S.eventRun.picked = 'open'; G.save(); return showEventChoice(ev); }
-      if (S.eventRun.k >= ev.beats.length + 2) return finishEvent(ev);
-      return;
+      const er = S.eventRun; er.cdone ||= [];
+      const ci = evChoices(ev).findIndex((ch, i) => ch.at + 1 === er.k && !er.cdone.includes(i));
+      if (ci >= 0) { er.open = ci; G.save(); return showEventChoice(ev, ci); }
+      if (er.k >= ev.beats.length + 2) return finishEvent(ev);
+      return showQuickIfAny();
     }
     if (sl.id !== 'night' && S.minute >= sl.end && !S.pendingChoice) return advance();
     if (sl.choose === 'night' && !S.pendingChoice && !S.phone && S.entries.length) return promptChoice('night');
+    const key = `${S.day}-${S.slot}`;
+    if (!S.pendingChoice && S.slotTurns >= 1 && S.rolledSlot !== key) { // one random-event roll per part of the day
+      S.rolledSlot = key; const nx = G.pickEvent?.('turn'); if (nx) return G.startEvent(nx);
+    }
+    showQuickIfAny();
   }
   G.affect = d => {
     if (!d) return; if (S.talk) { G.npcRel(S.talk, d); return G.save(); } const b = G.stageIdx(S.affection), got = G.addAff(d, { free: true }); G.toast(got >= 0 ? t('aff_up', got) : t('aff_down', got));
     const a = G.stageIdx(S.affection); if (a > b && !S.cgs.includes(a)) { S.cgs.push(a); S.gems += 20; setTimeout(() => G.showCG(a), 900); }
     G.save(); updateScene();
   };
+  function arrive() { const ev = G.pickEvent?.('arrive'); if (!ev) return false; G.startEvent(ev); return true; }
 
   // ---------- choices ----------
   function showChoices(ask, opts) {
@@ -363,19 +464,43 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
       b.style.setProperty('--i', i);
       b.addEventListener('click', () => { box.hidden = true; G.sfx('pop'); o.pick(); }); box.append(b);
     });
-    box.hidden = false; $('#moveBtn', page).disabled = true; scrollEnd();
+    box.hidden = false; $('#moveBtn', page).disabled = true; $('#skipBtn', page).disabled = true; scrollEnd();
   }
-  function showEventChoice(ev) {
-    showChoices(ev.choice.ask[L()], ev.choice.options.map(o => ({
-      label: o[L()] + (o.stat ? ` [${t('st_' + o.stat)}]` : ''),
+  // tappable "how do you respond?" lines that Yui offers. Typing still works.
+  function showQuick(list) {
+    box.innerHTML = `<div class="ask">${esc(t('quick_ask'))}</div>`;
+    list.forEach((r, i) => {
+      const b = el('button', 'choice-btn vibe-' + r.vibe, `<em class="vibe">${esc(t('st_' + r.vibe))}</em> ${esc(r.text)}`); b.type = 'button'; b.style.setProperty('--i', i);
+      b.addEventListener('click', () => { box.hidden = true; S.quick = []; G.sfx('pop'); send(r.text, { vibe: r.vibe }); }); box.append(b);
+    });
+    box.hidden = false; scrollEnd();
+  }
+  const showQuickIfAny = () => { if (S.quick?.length && present() && !S.pendingChoice) showQuick(S.quick); };
+
+  function showEventChoice(ev, ci = 0) {
+    const ch = evChoices(ev)[ci], name = o => o[L()] || o.en;
+    showChoices(ch.ask[L()] || ch.ask.en, ch.options.map(o => ({
+      label: name(o) + (o.stat ? ` [${t('st_' + o.stat)}]` : '') + (o.xp ? ` ✦${Object.keys(o.xp).map(k => t('st_' + k)).join('/')}` : ''),
+      locked: o.req && G.level(o.req.stat) < o.req.lv ? `${t('st_' + o.req.stat)} Lv.${o.req.lv}` : '',
       pick: async () => {
-        let d = o.delta, note = o.note;
+        const er = S.eventRun; let d = o.delta ?? 0, res, note = o.note || `The player chose: ${o.en}.`;
         if (o.stat) {
-          const res = await G.rollAction(o.stat, { base: o.base ?? .4, label: o[L()] });
-          d = res.tier === 'great' ? o.delta + 1 : res.tier === 'corny' ? Math.min(0, o.delta - 1) : o.delta;
+          res = await G.rollAction(o.stat, { base: o.base ?? .2, bonus: o.bonus || 0, label: name(o) }); G.addXp(o.stat, 1);
+          d = res.tier === 'great' ? d + 1 : res.tier === 'corny' ? Math.min(0, d - 1) : d;
           note += ` OUTCOME (decided by the game, follow it): ${G.tierNote(res.tier)}`; sep(G.chanceLine(res));
         }
-        S.eventRun.picked = 'yes'; G.affect(d); send(`*${o[L()]}*`, { note });
+        if (o.xp) Object.entries(o.xp).forEach(([k, n]) => G.addXp(k, n));
+        if (o.loc) S.loc = o.loc;
+        if (o.min) S.minute = Math.min(1439, S.minute + o.min);
+        if (o.coins) S.coins = Math.max(0, S.coins + o.coins);
+        if (o.flag) S.flags[o.flag] = S.day;
+        if (o.fact) G.addFact(o.fact);
+        if (o.gift) G.takeGift?.();
+        if (o.quest) { const was = (S.quests[o.quest[0]] || { stage: -1 }).stage; S.quests[o.quest[0]] = { stage: o.quest[1], day: S.day }; G.toast(t(was < 0 ? 'quest_new' : 'quest_up', G.QUESTS[o.quest[0]].title[L()]), 2600); }
+        if (o.fx) o.fx(res);
+        er.cdone.push(ci); er.open = null;
+        if (o.end) er.k = Math.max(er.k, ev.beats.length + 1);
+        G.affect(d); send(`*${name(o)}*`, { note });
       }
     })));
   }
@@ -387,9 +512,11 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
         S.pendingChoice = null;
         if (o.act === 'sleep') return endDay();
         if (o.act === 'map') return G.openMap();
+        if (o.act === 'skip') return skipClass(kind);
         if (o.act === 'text') { S.phone = true; S.loc = 'bedroom'; updateScene(); return director('The player picks up their phone and texts Yui. Narrate the phone lighting up in her dark room and her reaction to getting a message from the player so late.'); }
-        if (o.skip) return gotoSlot(S.slot + 1, kind === 'map' ? 'The player stays home and lets the hours drift by.' : 'The player says goodbye to Yui and walks home alone. Narrate the parting and the walk.');
-        S.loc = o.loc; updateScene(); director(`Arrival: ${slot().note} The player chooses to go to: ${G.STR.en['loc_' + o.loc]}. Narrate the arrival and Yui's reaction.`);
+        if (o.skip) return gotoSlot(slot().next ?? S.slot + 1, kind === 'map' ? 'The player lets the hours drift by, doing nothing in particular.' : 'The player says goodbye to Yui and walks home alone. Narrate the parting and the walk.');
+        S.loc = o.loc; updateScene(); if (arrive()) return;
+        director(`Arrival: ${slot().note} The player chooses to go to: ${G.STR.en['loc_' + o.loc]}. Narrate the arrival and Yui's reaction.`);
       }
     }));
     showChoices(t('ask_' + kind), opts);
@@ -398,28 +525,57 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   // ---------- slot flow ----------
   async function gotoSlot(i, note) {
     S.slot = i; const sl = slot(); S.slotTurns = 0; S.minute = Math.max(S.minute, sl.start); S.phone = false;
-    const sep = `— ${G.clock()} · ${t('slot_' + sl.id)} —`; S.entries.push({ k: 's', text: sep }); addSep(sep);
+    const line = `— ${G.clock()} · ${t('slot_' + sl.id)} —`; S.entries.push({ k: 's', text: line }); addSep(line);
     if (sl.loc) S.loc = sl.loc; updateScene();
+    const ev = G.pickEvent?.('start');
+    if (ev) { if (sl.choose && sl.choose !== 'night') S.pendingChoice = sl.choose; return G.startEvent(ev); }
     if (sl.choose && sl.choose !== 'night') return promptChoice(sl.choose);
     await director(note || `Time skip. ${sl.note} Narrate the transition and the new scene.`);
   }
-  const advance = () => (slot().id === 'night' ? null : gotoSlot(S.slot + 1));
+  const advance = () => (slot().id === 'night' ? null : gotoSlot(slot().next ?? S.slot + 1));
   async function endDay() {
     S.day++; S.slot = 0; S.slotTurns = 0; S.minute = 420; S.loc = 'bedroom'; S.phone = false; S.dailyQ = DAILY_Q[(S.day - 1) % DAILY_Q.length]; S.talk = null;
     const r = Math.random(); S.weather = r < .6 ? 'clear' : r < .8 ? 'cloudy' : 'rain'; G.save();
-    const sep = `— ${t('day')} ${S.day} · ${G.clock()} —`; S.entries.push({ k: 's', text: sep }); addSep(sep); updateScene();
+    const line = `— ${t('day')} ${S.day} · ${G.clock()} —`; S.entries.push({ k: 's', text: line }); addSep(line); updateScene();
     await director('A new morning. The player slept and wakes up. Narrate the new day and the weather. Yui is not here yet.' + (G.weekend() ? ' It is the weekend, so no school: narrate a lazy morning and the free day ahead.' : ''));
+  }
+
+  // ---------- skipping class ----------
+  const SKIP_NOTE = {
+    walk: 'The player quietly slips out of class and leaves the school building. Narrate the escape and the strange freedom of an empty street in school hours.',
+    excused: 'The player fakes a stomachache so convincingly that the teacher excuses them for the day. Narrate the performance and stepping out into daylight.',
+    nurse: 'The player fakes a stomachache. The school nurse sees through it, but lets them rest a while and then go. Narrate it.',
+    caught: 'The player tries to sneak out and is caught by a teacher at the gate, who writes their name down for detention tomorrow, then sends them away from class anyway. Narrate it.'
+  };
+  function skipClass(prev) {
+    if (busy || S.eventRun) return;
+    showChoices(t('skip_ask'), [
+      { label: t('skip_walk'), pick: () => doSkip('walk') },
+      { label: `${t('skip_sick')} [${t('st_wit')}]`, pick: async () => { const r = await G.rollAction('wit', { base: .2, label: t('skip_sick') }); G.addXp('wit', 1); sep(G.chanceLine(r)); doSkip(r.tier === 'great' ? 'excused' : r.tier === 'flustered' ? 'nurse' : 'caught'); } },
+      { label: t('skip_stay'), pick: () => (prev ? promptChoice(prev) : setBusy(false)) }
+    ]);
+  }
+  async function doSkip(how) {
+    S.skips++; S.skipToday = S.day; S.skipHow = how; S.skipStart = S.minute; S.slot = SLOTS.findIndex(s => s.id === 'skip'); S.slotTurns = 0;
+    S.loc = 'school_gate'; S.phone = false; S.talk = null; S.pendingChoice = null;
+    if (how === 'caught') S.flags.detention = S.day;
+    G.addFact(`Day ${S.day}: the player skipped class${how === 'caught' ? ' and was caught (detention)' : how === 'excused' ? ' with a fake illness' : ''}.`);
+    sep(`— ${G.clock()} · ${t('slot_skip')} —`); updateScene(); G.sfx('pop');
+    await director(SKIP_NOTE[how]);
+    if (!S.eventRun && !S.pendingChoice && slot().id === 'skip') promptChoice('map');
   }
 
   // ---------- events ----------
   G.startEvent = ev => {
     if (busy) return G.toast(t('busy'));
-    G.go('/chat'); if (S.eventRun) return;
+    if (G.route !== '/chat') G.go('/chat');
+    if (S.eventRun) return;
     S.talk = ev.npc || null;
-    S.eventRun = { id: ev.id, k: 0, picked: null, saved: { minute: S.minute, loc: S.loc, weather: S.weather, phone: S.phone, pending: S.pendingChoice } };
-    S.loc = ev.loc; S.minute = ev.time; S.weather = ev.weather || S.weather; S.phone = false; S.pendingChoice = null; box.hidden = true;
-    const s = `— ${t('event_start')}${ev.title[L()]} —`; S.entries.push({ k: 's', text: s }); addSep(s); updateScene(); G.shake();
-    director(`EVENT BEGINS: ${ev.setup} Narrate the opening of the scene and show ${G.speakerName?.() || 'Yui'}'s first reaction.`);
+    S.eventRun = { id: ev.id, k: 0, cdone: [], open: null, saved: { minute: S.minute, loc: S.loc, weather: S.weather, phone: S.phone, pending: S.pendingChoice } };
+    if (ev.loc) S.loc = ev.loc; if (ev.time) S.minute = ev.time; if (ev.weather) S.weather = ev.weather;
+    S.phone = !!ev.phone; S.pendingChoice = null; S.quick = []; box.hidden = true;
+    const s = `— ${t('event_start')}${ev.title[L()] || ev.title.en} —`; S.entries.push({ k: 's', text: s }); addSep(s); updateScene(); G.shake();
+    director(`EVENT BEGINS: ${setupOf(ev)} Narrate the opening of the scene and show ${G.speakerName?.() || 'Yui'}'s first reaction.`);
   };
   G.startNextEvent = () => {
     const ev = G.nextEvent();
@@ -428,11 +584,19 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     G.startEvent(ev);
   };
   function finishEvent(ev) {
-    S.eventsDone.push(ev.id); S.gems += 10; S.coins += 20; if (ev.npc) G.npcRel(ev.npc, 2); S.talk = null; const sv = S.eventRun.saved; S.eventRun = null;
-    S.minute = sv.minute; S.loc = sv.loc; S.weather = sv.weather; S.phone = sv.phone; G.save();
-    G.toast(t('event_clear', ev.title[L()]), 3200); G.sfx('sparkle'); G.petalBurst(20);
-    const sep = `— ${ev.title[L()]} ✓ —`; S.entries.push({ k: 's', text: sep }); addSep(sep); updateScene();
-    if (sv.pending) promptChoice(sv.pending);
+    const sv = S.eventRun.saved, big = !ev.rep, g = ev.reward?.gems ?? (big ? 10 : 5), c = ev.reward?.coins ?? (big ? 20 : 10);
+    if (!ev.rep) S.eventsDone.push(ev.id); S.evtLast[ev.id] = S.day; S.gems += g; S.coins += c;
+    if (ev.npc) G.npcRel(ev.npc, 2);
+    if (ev.fact) G.addFact(ev.fact);
+    try { ev.done?.(); } catch (e) { console.warn('event done hook failed', e); }
+    S.talk = null; S.eventRun = null;
+    const moved = ev.keepLoc && S.loc !== (ev.loc || sv.loc); // the player really went somewhere during the event
+    S.minute = Math.min(1439, (moved ? S.minute : sv.minute) + (ev.cost ?? (ev.time ? 0 : 20)));
+    if (!moved) S.loc = sv.loc; S.weather = sv.weather; S.phone = sv.phone; G.save();
+    G.toast(t('ev_done', ev.title[L()] || ev.title.en, g, c), 3200); G.sfx('sparkle'); G.petalBurst(20);
+    sep(`— ${ev.title[L()] || ev.title.en} ✓ —`); updateScene();
+    if (sv.pending && !moved) return promptChoice(sv.pending);
+    return after();
   }
 
   // ---------- gifts ----------
@@ -452,14 +616,19 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   });
 
   // ---------- input ----------
-  $('#composer', page).addEventListener('submit', e => {
+  $('#composer', page).addEventListener('submit', async e => {
     e.preventDefault(); const v = said.value.trim(); if (!v || busy) return;
-    said.value = ''; S.pendingChoice = null; if (S.eventRun?.picked === 'open') S.eventRun.picked = 'skipped'; send(v);
+    S.pendingChoice = null; box.hidden = true;
+    const er = S.eventRun; if (er && er.open != null) { (er.cdone ||= []).push(er.open); er.open = null; }
+    let extra; setBusy(true);
+    try { extra = await G.tryMove?.(v); } catch (err) { console.warn('move check failed', err); } // chat-detected flirt / banter / show-off / snack
+    setBusy(false); said.value = ''; send(v, extra || undefined);
   });
   $('#moveBtn', page).addEventListener('click', () => {
     if (busy || S.eventRun || S.pendingChoice) return;
     if (slot().id === 'night') endDay(); else advance();
   });
+  $('#skipBtn', page).addEventListener('click', () => skipClass());
 
   // ---------- open / close ----------
   async function open() {
@@ -470,15 +639,17 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     }
     if (!G.getKey()) return;
     if (!S.intro) { S.intro = true; G.save(); await director('FIRST MORNING (Day 1, 07:00). The player wakes up in their bedroom, a high school student. Yui is a classmate they barely know. Narrate the quiet morning and hint that school (and Yui) awaits. Yui is not here.'); return; }
+    const er = S.eventRun, ev = activeEvent();
     if (S.pendingChoice && box.hidden) promptChoice(S.pendingChoice);
-    else if (S.eventRun?.picked === 'open') showEventChoice(activeEvent());
+    else if (er && ev && er.open != null && box.hidden) showEventChoice(ev, er.open);
+    else if (box.hidden) showQuickIfAny();
+    armIdle();
   }
-  G.pages.story = { show: on => { page.classList.toggle('show', on); if (on) { open(); if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => said.focus(), 50); } } };
+  G.pages.story = { show: on => { page.classList.toggle('show', on); if (on) { open(); if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => said.focus(), 50); } else clearTimeout(idleT); } };
   G.on('lang', () => { labelUi(); updateScene(); });
   G.on('ready', () => { updateScene(); });
   G.on('route', r => { if (r === '/home' && lastSpeech) G.say(lastSpeech.replace(/\n/g, ' ')); });
 
   G.start();
-  const sep = text => { S.entries.push({ k: 's', text }); addSep(text); };
-  G.story = { director, send, update: updateScene, busy: () => busy, slot, present, sep };
+  G.story = { director, send, update: updateScene, busy: () => busy, slot, present, sep, arrive };
 })();
