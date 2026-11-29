@@ -146,8 +146,8 @@
       G.story.sep(`${t('st_' + a.train)} +${r.gain} XP (Lv.${G.level(a.train)})`);
     }
     const pay = a.pay ? a.pay[0] + Math.floor(Math.random() * (a.pay[1] - a.pay[0] + 1)) : 0;
-    S.coins += pay - (a.cost || 0); S.minute = Math.min(1439, S.minute + (a.min || 10));
-    if (pay) { G.toast(t('earned', pay)); G.sfx('chime'); }
+    S.coins += pay - (a.cost || 0); S.minute = Math.min(1439, S.minute + (a.min || 10)); G.applyAct?.(a);
+    if (pay) { G.toast(t('earned', pay)); G.sfx('chime'); G.track?.('earn', pay); }
     spend(`${typeof a.prompt === 'function' ? a.prompt() : a.prompt}${extra} (${a.min || 10} minutes pass${pay ? `; the player is paid ${pay} coins` : ''}.)`);
   }
   
