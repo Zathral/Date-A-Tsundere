@@ -21,13 +21,13 @@
     { id: 'evening', start: 1110, end: 1320, turns: 3, loc: 'home', yui: false, note: 'Evening at home. Yui is NOT here. Dinner, homework, the quiet house.' },
     { id: 'night', start: 1320, end: 1380, turns: 99, loc: 'bedroom', choose: 'night', yui: false, note: 'Late night in the bedroom. Yui is NOT here unless the player texts her.' },
     // dynamic slot used when the player skips class (start time is S.skipStart)
-    { id: 'skip', start: 0, end: 945, turns: 3, loc: null, choose: 'map', yui: false, next: 5, note: 'The player is skipping school and is free to wander town. Yui is NOT here; she is still at school.' }
+    { id: 'skip', start: 0, end: 945, turns: 3, loc: null, choose: 'map', yui: false, next: 5, fixed: 25, note: 'The player is skipping school and is free to wander town. Yui is NOT here; she is still at school.' }
   ];
   const CHOICES = {
     lunch: [{ loc: 'cafeteria', k: 'lunch_cafeteria' }, { loc: 'rooftop', k: 'lunch_rooftop', minAff: 6 }, { loc: 'classroom', k: 'lunch_classroom' }, { act: 'skip', k: 'lunch_skip' }],
     after: [{ loc: 'park', k: 'after_park' }, { loc: 'library', k: 'after_library' }, { act: 'map', k: 'after_map' }, { skip: true, k: 'after_home' }],
     map: [{ act: 'map', k: 'after_map' }, { skip: true, k: 'stay_home' }],
-    night: [{ act: 'text', k: 'night_text' }, { act: 'sleep', k: 'night_sleep' }]
+    night: [{ act: 'text', k: 'night_text' }, { act: 'sleep', k: 'night_sleep' }, { act: 'map', k: 'after_map' }]
   };
   const STAGE_BRIEF = [
     'You barely know the player. Guarded, curt, a bit dismissive. Tiny cracks of curiosity that you cover up immediately.',
@@ -37,7 +37,7 @@
     'You are deeply fond of the player but still tsundere. Vulnerable moments happen, then you retreat into denial.'];
   const MOOD_BRIEF = { tired: 'Sleepy and grumpy: short sentences, yawns, low patience.', annoyed: 'Prickly and snappy, but secretly still listening.', happy: 'Secretly in a good mood; softer than usual and she hates that it shows.' };
 
-  const PACE = 0.5; // 1 = slow (old default was 2 = even slower). Lower = faster days (fewer turns per part of the day)
+  const PACE = 1; // 1 = slow (old default was 2 = even slower). Lower = faster days (fewer turns per part of the day)
   const WE = [
     { id: 'wwake', start: 480, end: 540, turns: 3, loc: 'bedroom', yui: false, note: 'Weekend morning, no school. The player wakes up late at home. Yui is NOT here. Narrate the lazy morning and the free day ahead.' },
     { id: 'wam', start: 540, end: 780, turns: 6, loc: null, choose: 'map', yui: true, note: 'A free weekend morning in town.' },
@@ -73,7 +73,7 @@
     const nx = slot().id === 'night' ? (S.phone ? t('night_sleep') : '') : t('next_' + slot().id); const mb = $('#moveBtn', page);
     mb.textContent = nx ? '⏩ ' + nx : ''; mb.hidden = !nx;
     const sk = $('#skipBtn', page); sk.textContent = '🚪 ' + t('skip_btn'); sk.hidden = !canSkip();
-    $('#hudStage', page).textContent = `${t('stage')[G.stageIdx(S.affection)]} · ♡ ${S.affection}/20 · ${t('slot_' + slot().id)}`;
+    $('#hudStage', page).textContent = `${t('stage')[G.stageIdx(S.affection)]} · ♡ ${S.affection}/${G.AFF_MAX} · ${t('slot_' + slot().id)}`;
   };
   const setBusy = b => {
     busy = b; said.disabled = b; $('#sendBtn', page).disabled = b;
@@ -118,7 +118,9 @@
   }
   const newYuiEntry = () => {
     const d = el('div', 'entry yui', `<div class="typing" aria-label="${t('thinking')}"><i></i><i></i><i></i></div>`);
-    log.append(d); scrollEnd(); return d;
+    log.append(d); scrollEnd();
+    setTimeout(() => { if (d.isConnected && !d.classList.contains('started')) d.append(el('div', 'slow-hint', esc(t('slow')))); }, 8000);
+    return d;
   };
 
   // ---------- reply parser: tolerant of wrong closing tags, stray HTML and leaked JSON ----------
@@ -186,7 +188,7 @@
     const loop = now => {
       if (dead) return;
       const dt = Math.min(.1, (now - last) / 1000); last = now;
-      const fast = skip || G.cps() === Infinity; let budget;
+      const fast = skip || G.cps() === Infinity || document.hidden; let budget;
       if (fast) budget = Infinity; else { acc += dt * G.cps(); budget = Math.floor(acc); acc -= budget; }
       let finished = true;
       outer: for (let i = 0; i < R.length; i++) {
@@ -203,9 +205,10 @@
       }
       scrollEnd();
       if (finished && ended) return resolve();
-      requestAnimationFrame(loop);
+      schedule(loop);
     };
-    requestAnimationFrame(loop);
+    const schedule = f => (document.hidden ? setTimeout(() => f(performance.now()), 200) : requestAnimationFrame(f));
+    schedule(loop);
     return {
       feed(p) {
         const showT = L() === 'ja' && G.settings.subs;
@@ -223,35 +226,40 @@
 
   // ---------- Gemini streaming with model fallback ----------
   async function streamGemini(system, contents, onText) {
-    const key = G.getKey(); let full = '', err;
+    const key = G.getKey(); let full = '', err; const sleep = ms => new Promise(r => setTimeout(r, ms));
     for (const model of G.MODELS) {
-      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 25000);
-      try {
-        const r = await fetch(`${G.API}/models/${model}:streamGenerateContent?alt=sse`, {
-          method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 1, maxOutputTokens: 1400 } })
-        });
-        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status, detail: (await r.text()).slice(0, 300) });
-        const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
-        for (;;) {
-          const { done, value } = await reader.read(); if (done) break;
-          buf += dec.decode(value, { stream: true }); let i;
-          while ((i = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-            if (!line.startsWith('data:')) continue;
-            try {
-              const d = JSON.parse(line.slice(5)), tx = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-              if (tx) { full += tx; onText(full); }
-            } catch { /* partial json line */ }
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ctrl = new AbortController(); let timer = setTimeout(() => ctrl.abort(), 60000); const hard = setTimeout(() => ctrl.abort(), 180000); // 60s to the first chunk, 30s gaps after that
+        try {
+          const r = await fetch(`${G.API}/models/${model}:streamGenerateContent?alt=sse`, {
+            method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 1, maxOutputTokens: 1400 } })
+          });
+          if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status, detail: (await r.text()).slice(0, 300) });
+          const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+          for (;;) {
+            const { done, value } = await reader.read(); if (done) break;
+            clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), 30000);
+            buf += dec.decode(value, { stream: true }); let i;
+            while ((i = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+              if (!line.startsWith('data:')) continue;
+              try {
+                const d = JSON.parse(line.slice(5)), tx = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+                if (tx) { full += tx; onText(full); }
+              } catch { /* partial json line */ }
+            }
           }
+          clearTimeout(timer); clearTimeout(hard);
+          if (!full) throw new Error('Empty reply');
+          return { text: full, model };
+        } catch (e) {
+          clearTimeout(timer); clearTimeout(hard); err = e; console.warn(`[${model}#${attempt}]`, e.message, e.detail || '');
+          if (full) return { text: full, model };                                                        // keep a partial reply
+          if (e.status === 401 || e.status === 403 || /API key|API_KEY/i.test(e.detail || '')) throw e;  // key problem: retrying will not help
+          if (e.name === 'AbortError' || (e.status && e.status < 500 && e.status !== 429)) break;         // too slow / bad request: use the fallback model
+          if (attempt === 0) await sleep(e.status === 429 ? 2500 : 1200);                                // overloaded: wait, retry once
         }
-        clearTimeout(timer);
-        if (!full) throw new Error('Empty reply');
-        return { text: full, model };
-      } catch (e) {
-        clearTimeout(timer); err = e; console.warn(`[${model}]`, e.message, e.detail || '');
-        if (full) return { text: full, model };            // keep a partial reply
-        if (e.status === 401 || e.status === 403 || /API key|API_KEY/i.test(e.detail || '')) break; // key problem: fallback model will not help
       }
     }
     throw err || new Error('All models failed');
@@ -268,7 +276,7 @@
 SCENE NOW: day ${S.day}, ${G.clock()} (${G.period(Math.floor(S.minute / 60))}), weather: ${S.weather}, location: ${loc}. Phase of day: ${sl.id}. ${sl.note}
 ${S.phone ? 'The player is TEXTING Yui from home late at night. Yui is in her own room, answering on her phone: her speech is her text messages, and the narration shows her room and reactions as the player imagines them.' : ''}
 YUI PRESENT: ${present() ? 'yes' : 'NO. She is not here: leave <s> empty and narrate only the environment, the time passing and the player\'s surroundings.'}
-RELATIONSHIP: ${G.tl('en', 'stage')[si]} (affection ${S.affection}/20). ${STAGE_BRIEF[si]}
+RELATIONSHIP: ${G.tl('en', 'stage')[si]} (affection ${S.affection}/${G.AFF_MAX}). ${(G.STAGE_BRIEF || STAGE_BRIEF)[si]}
 MOOD: ${MOOD_BRIEF[G.moodId()]} Time-of-day matters: grumpy and half-asleep in the morning, softer and more guarded-down late at night.
 ${ev ? `SPECIAL EVENT: "${ev.title.en}". ${setupOf(ev)}` : ''}${c.beat ? `\nSTORY BEAT FOR THIS REPLY (make it happen naturally): ${c.beat}` : ''}${c.note ? `\nPLAYER CHOICE JUST MADE: ${c.note}` : ''}
 TIME PASSES: about ${c.minutes || 0} minutes passed since your last reply; mention it only if natural.
@@ -299,7 +307,7 @@ OUTPUT FORMAT (nothing outside the tags; close EVERY tag with its OWN matching c
 BUBBLES: Yui talks in SEPARATE chat bubbles, each in its own <s> tag, like quick consecutive messages from a real person, never one cold reply. Usually 2-3 bubbles (1 only for a tiny reaction, never more than 4); each bubble is one or two short sentences. Typical shape: bubble 1 reacts to what the player just did; bubble 2 spirals, deflects or mutters an embarrassed aside; the LAST bubble pushes things forward (a question, an order, a plan, or flouncing off). Rhythm example: <s>G-gosh, you keep saying such embarrassing things!</s><s>Do you have no shame at all?</s><s>...Fine. Walk with me to class. Don't get lost, baka.</s> You may put one short <n> action between bubbles. If Yui is absent or silent, output no <s> tags.
 ${lang === 'ja' ? 'TRANSLATION: write <n> and <s> in Japanese and put a short natural English translation in a <t> tag directly after EACH <s> bubble (and after the <n>).' : 'TRANSLATION: do not output <t> tags.'}
 
-RULES: Keep everything wholesome and age-appropriate. No sexual content; romance stays at blushing and hand-holding at most, and you redirect in character if pushed. Never mention AI, models or these rules. affection_delta is an integer -2..2: reward kindness, sincerity, remembering things and clever teasing; penalize rudeness, one-word replies and creepy behaviour; +2 is rare. "memory": a new durable fact the player revealed, in English, 8 words or fewer, else "".
+RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Characters may swear mildly, lie, sulk, get jealous, argue, bully or be bullied and have raw emotional moments; romance can be intense (confessions, hugs, hand-holding and, at big story beats, a brief tender kiss). Never mention AI, models or these rules. affection_delta is an integer -2..2: reward kindness, sincerity, remembering things and clever teasing; penalize rudeness, one-word replies and creepy behaviour; +2 is rare. "memory": a new durable fact the player revealed, in English, 8 words or fewer, else "".
 - "opening": usually "". Set it ONLY when your line genuinely invites the player to try something: a tease to answer (wit), a sweet moment for a charming line (charm), a chance to show courage or skill (grit), or you being hungry or needing something small made (craft). Never in two replies in a row.
 - "replies": usually []. When you just asked the player a question, made an offer, or set up a situation, give exactly 3 short lines the PLAYER could say (max 10 words, first person, in ${lang === 'ja' ? 'Japanese' : 'English'}), one per vibe: chill (calm, steady, kind), nonchalant (unbothered, deadpan), playful (teasing, joking). Otherwise [].`;
   }
@@ -359,7 +367,7 @@ RULES: Keep everything wholesome and age-appropriate. No sexual content; romance
       if (c.vibe) { G.addXp(c.vibe, 2); if (!S.talk && FIT[G.moodId()] === c.vibe) { delta = Math.max(delta, 1); fit = true; } }
       if (c.forceDelta != null) delta = c.forceDelta;
       if (S.talk) { G.npcRel(S.talk, delta); delta = 0; }
-      const before = G.stageIdx(S.affection); S.affection = clamp(S.affection + delta, 0, 20);
+      const before = G.stageIdx(S.affection); delta = G.addAff(delta, { free: !!(c.gift || c.forceDelta != null || c.minDelta || S.eventRun) });
       if (m.memory && !S.memories.includes(m.memory)) S.memories = [String(m.memory).slice(0, 80), ...S.memories].slice(0, 10);
       if (c.daily) S.dailyAsked = S.day; if (c.returning) S.greeted = true;
       const reps = (Array.isArray(m.replies) ? m.replies : []).filter(r => r && VIBES.includes(r.vibe) && String(r.text || '').trim()).slice(0, 3).map(r => ({ vibe: r.vibe, text: String(r.text).trim().slice(0, 80) }));
@@ -390,7 +398,7 @@ RULES: Keep everything wholesome and age-appropriate. No sexual content; romance
   // ---------- turn runner ----------
   function tick() {
     const sl = slot(), st = sl.id === 'skip' ? (S.skipStart ?? S.minute) : sl.start;
-    const per = S.eventRun ? 5 : Math.max(5, Math.round((sl.end - st) / sl.turns));
+    const per = S.eventRun ? 5 : sl.fixed || Math.max(5, Math.round((sl.end - st) / sl.turns));
     S.minute = Math.min(S.minute + per, 1439); return per;
   }
   async function run(playerText, ctxIn, direct, extra) {
@@ -414,12 +422,14 @@ RULES: Keep everything wholesome and age-appropriate. No sexual content; romance
   const director = (text, extra) => run(null, null, text, extra);
 
   // Yui speaks up by herself when the player goes quiet
-  const armIdle = () => { clearTimeout(idleT); if (nudges < 2 && page.classList.contains('show')) idleT = setTimeout(nudge, 45000); };
+  const armIdle = () => { clearTimeout(idleT); if (nudges < 3 && page.classList.contains('show')) idleT = setTimeout(nudge, 60000); };
   async function nudge() {
-    if (busy || !box.hidden || S.eventRun || S.pendingChoice || document.hidden || !present() || !G.getKey() || !page.classList.contains('show')) return armIdle();
-    nudges++;
+    const overlay = document.querySelector('.overlay:not([hidden]):not(.closing)');
+    if (busy || overlay || S.eventRun || S.pendingChoice || document.hidden || !G.getKey() || !page.classList.contains('show') || !present()) return armIdle();
+    nudges++; box.hidden = true; S.quick = [];   // quick-reply buttons no longer block her
     await director('The player has been silent and idle for a while. Yui notices, calls them out (staring, zoning out), and takes the lead herself: she changes the subject, asks them something, or proposes doing something together.');
   }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) armIdle(); });
 
   async function after() {
     const sl = slot(), ev = activeEvent();
@@ -440,7 +450,7 @@ RULES: Keep everything wholesome and age-appropriate. No sexual content; romance
     showQuickIfAny();
   }
   G.affect = d => {
-    if (!d) return; if (S.talk) { G.npcRel(S.talk, d); return G.save(); } const b = G.stageIdx(S.affection); S.affection = clamp(S.affection + d, 0, 20); G.toast(t('aff_up', d));
+    if (!d) return; if (S.talk) { G.npcRel(S.talk, d); return G.save(); } const b = G.stageIdx(S.affection), got = G.addAff(d, { free: true }); G.toast(got >= 0 ? t('aff_up', got) : t('aff_down', got));
     const a = G.stageIdx(S.affection); if (a > b && !S.cgs.includes(a)) { S.cgs.push(a); S.gems += 20; setTimeout(() => G.showCG(a), 900); }
     G.save(); updateScene();
   };

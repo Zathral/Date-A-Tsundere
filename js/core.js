@@ -282,8 +282,8 @@
     if (!G.game) return;
     $('#username').textContent = S.username; $('#usernameInput').value = S.username;
     $('#coinCount').textContent = S.coins; $('#gemCount').textContent = S.gems;
-    $('#staminaNumber').textContent = G.stageIdx(S.affection) + 1; $('#staminaText').textContent = `${S.affection}/20`;
-    $('.stat.energy .bar-wrap').style.setProperty('--value', S.affection / 20 * 100);
+    $('#staminaNumber').textContent = G.stageIdx(S.affection) + 1; $('#staminaText').textContent = `${S.affection}/${G.AFF_MAX || 20}`;
+    $('.stat.energy .bar-wrap').style.setProperty('--value', S.affection / (G.AFF_MAX || 20) * 100);
     $('#rankNumber').textContent = S.day; $('#rankText').textContent = G.clock();
     $('.stat.rank .bar-wrap').style.setProperty('--value', S.minute / 1440 * 100);
     const m = G.moodId(); G.game.dataset.mood = m; $('#moodText').textContent = t('mood')[m].label;

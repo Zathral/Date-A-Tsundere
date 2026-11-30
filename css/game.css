@@ -284,3 +284,64 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 .entry-s.live { display: block; }
 .entry-s.live:not(:has(.who)) { margin-top: 0; }
 .entry.yui.cont { margin-top: -6px; }
+
+/* ---------- v10: side panel, character window, Haruki, misc ---------- */
+#goalBtn, #goalPop { display: none !important; }              /* daily goals live in the side panel now */
+.page.story.show.side-on { grid-template-columns: 228px minmax(0, 1.15fr) minmax(0, 1fr); }
+.side { display: none; }
+.page.story.side-on > .side { display: flex; }
+.side { flex-direction: column; min-height: 0; overflow-y: auto; gap: 8px; padding: 10px; border-right: 4px solid var(--blue); background: #eef5ff; color: #284aa4; font-size: 12px; font-weight: 800; overscroll-behavior: contain; }
+.side-top { display: flex; gap: 6px; }
+.side details.sec { padding: 4px 8px 6px; border: 3px solid var(--blue); border-radius: 14px; background: #fff; }
+.side summary { cursor: pointer; color: var(--pink); font-size: 12px; font-weight: 900; list-style: none; }
+.side summary::-webkit-details-marker { display: none; }
+.side summary::before { content: "▸ "; } .side details[open] > summary::before { content: "▾ "; }
+.sec-b { display: grid; gap: 3px; margin-top: 4px; }
+.side .kv { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.side .kv b { color: #284aa4; } .side .kv span { color: #5c76c4; }
+.side .sm { color: #6b82c9; font-size: 11px; line-height: 1.3; }
+.side .warn { color: #d93a8f; }
+.side .gh { margin-top: 4px; color: #6b82c9; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.side .tag { justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 11px; }
+.side .goal.ok { color: #1da36a; text-decoration: line-through; }
+.side .quest b { font-size: 12px; }
+.sbar { position: relative; height: 9px; border: 2px solid var(--blue); border-radius: 99px; background: #dfeaff; overflow: visible; }
+.sbar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5c8dff, #3aa6ff); transition: width .4s ease; }
+.sbar.pink > i { background: linear-gradient(90deg, #ff44a6, #ff7ccb); } .sbar.teal > i { background: linear-gradient(90deg, #41edbf, #93ff9c); }
+.sbar.red > i { background: linear-gradient(90deg, #ff8a5c, #e0457b); }
+.sbar.stress > i { background: linear-gradient(90deg, #ffb21e, #e0457b); } .sbar.fatigue > i { background: linear-gradient(90deg, #8f7bff, #5c76c4); }
+.sbar.hot { animation: mood-pulse 1.2s ease-in-out infinite; }
+.sbar u { position: absolute; top: -3px; width: 3px; height: 13px; background: var(--pink); border-radius: 2px; }
+.skill.limit .sbar { border-color: var(--pink); }
+.mapgrid { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip-btn.mini { padding: 2px 8px; font-size: 11px; border-width: 2px; box-shadow: 0 2px 0 rgba(31, 70, 184, .3); }
+.chip-btn.mini i { font-style: normal; color: #6b82c9; }
+.chip-btn.mini.here { background: #e3efff; }
+.gift-pop .zone { flex-basis: 100%; margin-top: 2px; color: var(--pink); }
+.slow-hint { margin-top: 4px; color: #6b82c9; font-size: 12px; font-style: italic; font-weight: 800; }
+.entry.started .slow-hint { display: none; }
+
+/* characters window */
+.cast-card { width: min(900px, 94%); }
+.cast-body { display: grid; grid-template-columns: 150px 1fr; gap: 16px; }
+.cast-list { display: grid; gap: 6px; align-content: start; }
+.cast-list button { padding: 6px 10px; border: 3px solid var(--blue); border-radius: 12px; background: #fff; color: var(--blue); font-size: 13px; font-weight: 900; text-align: left; }
+.cast-list button.on { background: var(--blue); color: #fff; } .cast-list button:disabled { opacity: .45; border-style: dashed; }
+.cast-view { display: grid; grid-template-columns: 220px 1fr; gap: 16px; min-height: 0; }
+.cast-pic { display: grid; place-items: end center; min-height: 300px; border: 3px solid var(--blue); border-radius: 18px; background: linear-gradient(#dff0ff, #fff); overflow: hidden; }
+.cast-pic img { max-width: 100%; max-height: 330px; object-fit: contain; }
+.cast-pic .sprite { display: grid; place-items: end center; height: 100%; }
+.cast-pic canvas { width: 140px; height: auto; image-rendering: pixelated; margin-bottom: 10px; }
+.cast-info h3 { margin: 0 0 2px; color: var(--blue); font-size: 22px; font-weight: 900; }
+.cast-info h4 { margin: 10px 0 4px; color: var(--pink); font-size: 13px; }
+.cast-info p { margin: 6px 0; font-size: 13px; font-weight: 800; line-height: 1.45; } .cast-info .quote { color: #6b82c9; font-style: italic; }
+.cast-info ul { margin: 0; padding-left: 18px; font-size: 12px; font-weight: 800; }
+.cast-info .sm { color: #6b82c9; font-size: 12px; font-weight: 800; }
+.cast-info .kv { display: flex; justify-content: space-between; font-size: 13px; font-weight: 900; margin-top: 6px; }
+.cast-info .tag { display: inline-block; margin-top: 6px; padding: 1px 10px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 12px; font-weight: 900; }
+.statgrid { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 2px 12px; font-size: 12px; font-weight: 800; }
+
+/* Haruki on screen */
+.scene .yui.npc.portrait { height: 92%; image-rendering: auto; animation: none; }
+.scene[data-duo="1"] #yui { left: 68%; }
+.scene .yui.npc.duo { left: 30%; height: 88%; }

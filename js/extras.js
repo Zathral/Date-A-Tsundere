@@ -140,9 +140,9 @@
   const renderJournal = () => {
     const lang = L(), si = G.stageIdx(S.affection);
     const evs = G.EVENTS.map(e => `<li class="${S.eventsDone.includes(e.id) ? 'done' : ''}">${S.eventsDone.includes(e.id) ? '✓' : S.affection >= e.min ? '★' : '🔒'} ${e.title[lang]} <i>(${e.min})</i></li>`).join('');
-    const cgs = [1, 2, 3, 4].map(i => S.cgs.includes(i) ? `<button class="chip-btn" data-cg="${i}">${G.t('stage')[i]}</button>` : `<span class="locked">${G.t('j_locked')}</span>`).join('');
+    const cgs = [1, 2, 3, 4, 5, 6, 7, 8].map(i => S.cgs.includes(i) ? `<button class="chip-btn" data-cg="${i}">${G.t('stage')[i]}</button>` : `<span class="locked">${G.t('j_locked')}</span>`).join('');
     const list = a => a.length ? `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>` : `<p class="muted">${G.t('j_none')}</p>`;
-    jp.innerHTML = `<div class="sheet"><h2>${G.t('j_title')}</h2><p>${G.t('day')} ${S.day} · ${G.t('stage')[si]} · ♡ ${S.affection}/20 · ${G.t('streak', S.streak)}</p>
+    jp.innerHTML = `<div class="sheet"><h2>${G.t('j_title')}</h2><p>${G.t('day')} ${S.day} · ${G.t('stage')[si]} · ♡ ${S.affection}/${G.AFF_MAX} · ${G.t('streak', S.streak)}</p>
       <div class="cols"><div><h3>${G.t('j_events')}</h3><ul class="evs">${evs}</ul><h3>${G.t('j_cgs')}</h3><div class="row-btns">${cgs}</div></div>
       <div><h3>${G.t('j_stats')}</h3><ul class="stats">${G.STATS.map(s => `<li>${G.t('st_' + s)} <b>Lv.${G.level(s)}</b><span class="bar"><i style="width:${G.level(s) * 10}%"></i></span></li>`).join('')}</ul>
       ${G.questHtml ? G.questHtml() : ''}<h3>${G.t('j_mem')}</h3>${list(S.memories)}<h3>${G.t('j_story')}</h3>${list(S.storyFacts)}<h3>${G.t('j_gifts')}</h3>${list(S.gifts.slice(-8))}</div></div></div>`;

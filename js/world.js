@@ -154,7 +154,7 @@
       G.story.sep(`${t('st_' + a.train)} +${r.gain} XP (Lv.${G.level(a.train)})`);
     }
     const pay = a.pay ? a.pay[0] + Math.floor(Math.random() * (a.pay[1] - a.pay[0] + 1)) : 0;
-    S.coins += pay - (a.cost || 0); S.minute = Math.min(1439, S.minute + (a.min || 10));
+    S.coins += pay - (a.cost || 0); S.minute = Math.min(1439, S.minute + (a.min || 10)); G.applyAct?.(a);
     if (pay) { G.toast(t('earned', pay)); G.sfx('chime'); G.track?.('earn', pay); }
     spend(`${typeof a.prompt === 'function' ? a.prompt() : a.prompt}${extra} (${a.min || 10} minutes pass${pay ? `; the player is paid ${pay} coins` : ''}.)`);
   }
@@ -197,7 +197,8 @@ Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, an
     const cooling = S.moveCool > 0; if (cooling) S.moveCool--;
     if (cooling || S.eventRun || !G.story.present() || !(opening || PRE.test(text))) return null;
     const who = S.talk || 'yui', name = who === 'yui' ? 'Yui' : CAST[who].en;
-    const a = SOCIAL.find(x => x.stat === await classify(text, opening, name));
+    const mv = await classify(text, opening, name);
+    const a = SOCIAL.find(x => x.stat === mv);
     if (!a) return null;
     G.toast(t('moment', t('st_' + a.stat)), 1600);
     const bond = (who === 'yui' ? S.affection / 20 : (S.rel[who] || 0) / 10) * .1 + (who === 'yui' ? ({ happy: .05, annoyed: -.05 }[G.moodId()] || 0) : 0);

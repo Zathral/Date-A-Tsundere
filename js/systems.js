@@ -83,6 +83,7 @@
     });
     gp.hidden = false;
   }
+  G.goalsView = () => { const d = daily(); return d.ids.map(id => { const g = GOALS.find(x => x.id === id), ok = d.done.includes(id); return { id, ok, text: g[L()], p: !ok && g.prog ? g.prog(d) : null }; }); };
   $('#goalBtn').addEventListener('click', () => { wp.hidden = true; if (!gp.hidden) gp.hidden = true; else renderGoals(); });
   $('#outfitBtn').addEventListener('click', () => { gp.hidden = true; if (!wp.hidden) wp.hidden = true; else renderWardrobe(false); });
 
@@ -97,6 +98,7 @@
     apron: { en: 'Cafe Apron', ja: 'カフェのエプロン', bonus: { craft: 1 }, tag: 'a neat cafe apron', yui: 'She says it suits them and immediately looks away, regretting it.' },
     yukata: { en: 'Summer Yukata', ja: '夏の浴衣', bonus: { charm: 1, chill: 1 }, fav: true, tag: 'a navy summer yukata', yui: 'She goes quiet and red, pretending to adjust her sleeve.' }
   };
+  G.OUTFITS = OUTFITS;
   const bonusText = o => (o.bonus ? '(+' + Object.entries(o.bonus).map(([k, v]) => `${v} ${t('st_' + k)}`).join(', ') + ')' : '');
   function grantOutfit(id) { if (S.wardrobe.includes(id)) return; S.wardrobe.push(id); G.save(); G.toast(t('got_outfit', OUTFITS[id][L()]), 3000); G.sfx('sparkle'); }
   const wear = id => { S.outfit = id; G.save(); wp.hidden = true; G.toast(t('changed', OUTFITS[id][L()])); G.story.update(); };
