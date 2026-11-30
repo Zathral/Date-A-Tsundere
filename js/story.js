@@ -422,7 +422,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   const director = (text, extra) => run(null, null, text, extra);
 
   // Yui speaks up by herself when the player goes quiet
-  const armIdle = () => { clearTimeout(idleT); if (nudges < 3 && page.classList.contains('show')) idleT = setTimeout(nudge, 30000); };
+  const armIdle = () => { clearTimeout(idleT); if (nudges < 3 && page.classList.contains('show')) idleT = setTimeout(nudge, 60000); };
   async function nudge() {
     const overlay = document.querySelector('.overlay:not([hidden]):not(.closing)');
     if (busy || overlay || S.eventRun || S.pendingChoice || document.hidden || !G.getKey() || !page.classList.contains('show') || !present()) return armIdle();
