@@ -25,9 +25,9 @@
   ];
   const CHOICES = {
     lunch: [{ loc: 'cafeteria', k: 'lunch_cafeteria' }, { loc: 'rooftop', k: 'lunch_rooftop', minAff: 6 }, { loc: 'classroom', k: 'lunch_classroom' }, { act: 'skip', k: 'lunch_skip' }],
-    after: [{ loc: 'park', k: 'after_park' }, { loc: 'library', k: 'after_library' }, { act: 'map', k: 'after_map' }, { skip: true, k: 'after_home' }],
+    after: [{ loc: 'park', k: 'after_park' }, { loc: 'library', k: 'after_library' }, { act: 'walk', k: 'after_walk', unl: 'walkhome' }, { act: 'map', k: 'after_map' }, { skip: true, k: 'after_home' }],
     map: [{ act: 'map', k: 'after_map' }, { skip: true, k: 'stay_home' }],
-    night: [{ act: 'text', k: 'night_text' }, { act: 'sleep', k: 'night_sleep' }, { act: 'map', k: 'after_map' }]
+    night: [{ act: 'text', k: 'night_text', unl: 'phone' }, { act: 'stay', k: 'night_stay', unl: 'stayover' }, { act: 'sleep', k: 'night_sleep' }, { act: 'map', k: 'after_map' }]
   };
   const STAGE_BRIEF = [
     'You barely know the player. Guarded, curt, a bit dismissive. Tiny cracks of curiosity that you cover up immediately.',
@@ -48,11 +48,18 @@
   G.weekend = () => (S.day - 1) % 7 >= 5;
   G.dow = () => DOW[L()][(S.day - 1) % 7];
   const slot = () => (G.weekend() ? WE_SLOTS : SLOTS)[S.slot];
-  const present = () => !!S.eventRun || S.phone || !!S.talk || (slot().yui && (G.yuiHere ? G.yuiHere() : true));
+  const present = () => !!S.eventRun || S.phone || !!S.talk
+    || (S.arcF && S.arcF.stayDay === S.day && ['wake', 'wwake'].includes(slot().id))
+    || (slot().yui && !(slot().id === 'commute' && !atSchool()) && (G.yuiHere ? G.yuiHere() : true));
   const activeEvent = () => S.eventRun && G.allEvents().find(e => e.id === S.eventRun.id);
   const evChoices = ev => ev.choices || (ev.choice ? [ev.choice] : []);
   const setupOf = ev => (typeof ev.setup === 'function' ? ev.setup() : ev.setup);
-  const canSkip = () => !G.weekend() && ['commute', 'am', 'lunch', 'pm'].includes(slot().id) && !S.eventRun;
+  const canSkip = () => !G.weekend() && ['am', 'lunch', 'pm'].includes(slot().id) && !S.eventRun;   // commute isn't class yet
+  const SCHOOL_AREA = ['street', 'school_gate', 'classroom', 'cafeteria', 'rooftop', 'washroom', 'library'];
+  const atSchool = () => SCHOOL_AREA.includes(S.loc);
+  const isStrayed = () => !G.weekend() && ['wake', 'commute'].includes(slot().id) && !!(G.ZONES && G.ZONES.town.includes(S.loc));
+  const IDLE_MS = 30000;
+  const IDLE_LINES = { en: ['*says nothing*', '*spaces out*'], ja: ['*黙っている*', '*ぼーっとしている*'] };
   let busy = false, rendered = false, lastSpeech = '', idleT, nudges = 0;
 
   // ---------- DOM ----------
@@ -70,7 +77,7 @@
 
   const labelUi = () => {
     said.placeholder = t('placeholder'); $('#sendBtn', page).textContent = t('send'); $('#giftBtn', page).textContent = '🎁 ' + t('gift');
-    const nx = slot().id === 'night' ? (S.phone ? t('night_sleep') : '') : t('next_' + slot().id); const mb = $('#moveBtn', page);
+    const nx = slot().id === 'night' ? (S.phone ? t('night_sleep') : '') : isStrayed() ? t('next_strayed') : t('next_' + slot().id); const mb = $('#moveBtn', page);
     mb.textContent = nx ? '⏩ ' + nx : ''; mb.hidden = !nx;
     const sk = $('#skipBtn', page); sk.textContent = '🚪 ' + t('skip_btn'); sk.hidden = !canSkip();
     $('#hudStage', page).textContent = `${t('stage')[G.stageIdx(S.affection)]} · ♡ ${S.affection}/${G.AFF_MAX} · ${t('slot_' + slot().id)}`;
@@ -79,6 +86,7 @@
     busy = b; said.disabled = b; $('#sendBtn', page).disabled = b;
     $('#moveBtn', page).disabled = b || !!S.pendingChoice || !!S.eventRun; $('#skipBtn', page).disabled = b || !!S.pendingChoice || !!S.eventRun;
     $('#giftBtn', page).disabled = b;
+    const mp = document.getElementById('mapBtn'); if (mp) mp.disabled = b;
   };
 
   let px;
@@ -293,7 +301,7 @@ ${S.talk ? '' : `YUI'S LIFE (topics she may raise): ${G.YUI_LIFE}`}
 ${c.agenda ? `AGENDA FOR THIS REPLY (work it in naturally, in her tsundere way): ${c.agenda}` : ''}
 ${c.vibe ? `PLAYER'S TONE: the player picked a ${c.vibe} response (chill = calm, steady, kind; nonchalant = unbothered, deadpan; playful = teasing, joking). React to that tone.` : ''}
 
-INPUT: lines from the player in *asterisks* are actions; other text is speech. Lines starting with [Director] are stage directions, not the player speaking: narrate them. Never speak or act for the player.
+INPUT: lines from the player in *asterisks* are actions; other text is speech. Lines starting with [Director] are stage directions, not the player speaking: narrate them. Never speak or act for the player.${c.idle ? ' THIS TURN the player stayed silent or zoned out (*says nothing* / *spaces out*): keep the scene exactly where it is and have whoever the player is currently talking to react in their own style (notice the silence, tease, check on them, or carry on with their own thought). Never mention real-world time, being AFK, or the game.' : ''}
 
 LANGUAGE: ${langRule}
 
@@ -363,6 +371,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
       let delta = clamp(Math.round(Number(m.affection_delta) || 0), -2, 2); if (S.affection <= 3) delta = Math.min(delta, 1);
       if (c.gift) delta = Math.max(delta, 1);
       if (c.minDelta) delta = Math.max(delta, c.minDelta);
+      if (c.idle) delta = 0;
       let fit = false;
       if (c.vibe) { G.addXp(c.vibe, 2); if (!S.talk && FIT[G.moodId()] === c.vibe) { delta = Math.max(delta, 1); fit = true; } }
       if (c.forceDelta != null) delta = c.forceDelta;
@@ -396,20 +405,21 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   }
 
   // ---------- turn runner ----------
-  function tick() {
+  function tick(idle) {
     const sl = slot(), st = sl.id === 'skip' ? (S.skipStart ?? S.minute) : sl.start;
-    const per = S.eventRun ? 5 : sl.fixed || Math.max(5, Math.round((sl.end - st) / sl.turns));
+    const per = idle ? 3 : S.eventRun ? 5 : sl.fixed || Math.max(5, Math.round((sl.end - st) / sl.turns));
     S.minute = Math.min(S.minute + per, 1439); return per;
   }
   async function run(playerText, ctxIn, direct, extra) {
     if (busy) return G.toast(t('busy'));
     setBusy(true); box.hidden = true; $('#giftPop', page).hidden = true; S.quick = []; clearTimeout(idleT); let ok = true;
-    if (playerText) nudges = 0;
+    const idle = !!(extra && extra.idle);
+    if (playerText && !idle) nudges = 0;          // an idle turn must not reset the nudge limit
     try {
       let c = ctxIn;
       if (!c) {
         let minutes = 0;
-        if (playerText) { S.entries.push({ k: 'p', text: playerText }); addPlayer(playerText); minutes = tick(); if (!S.eventRun) S.slotTurns++; }
+        if (playerText) { S.entries.push({ k: 'p', text: playerText }); addPlayer(playerText); minutes = tick(idle); if (!S.eventRun && !idle) S.slotTurns++; }
         if (direct) S.entries.push({ k: 'd', text: direct });
         c = buildCtx({ ...(extra || {}), minutes });
       }
@@ -422,12 +432,13 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   const director = (text, extra) => run(null, null, text, extra);
 
   // Yui speaks up by herself when the player goes quiet
-  const armIdle = () => { clearTimeout(idleT); if (nudges < 3 && page.classList.contains('show')) idleT = setTimeout(nudge, 60000); };
+  const armIdle = () => { clearTimeout(idleT); if (nudges < 3 && page.classList.contains('show')) idleT = setTimeout(nudge, IDLE_MS); };
   async function nudge() {
-    const overlay = document.querySelector('.overlay:not([hidden]):not(.closing)');
-    if (busy || overlay || S.eventRun || S.pendingChoice || document.hidden || !G.getKey() || !page.classList.contains('show') || !present()) return armIdle();
-    nudges++; box.hidden = true; S.quick = [];   // quick-reply buttons no longer block her
-    await director('The player has been silent and idle for a while. Yui notices, calls them out (staring, zoning out), and takes the lead herself: she changes the subject, asks them something, or proposes doing something together.');
+    const overlay = document.querySelector('.overlay:not([hidden]):not(.closing)'), er = S.eventRun;
+    if (busy || overlay || (er && er.open != null) || S.pendingChoice || document.hidden || !G.getKey() || !page.classList.contains('show') || !present()) return armIdle();
+    nudges++; box.hidden = true; S.quick = [];
+    const lines = IDLE_LINES[L()] || IDLE_LINES.en;
+    await run(lines[Math.floor(Math.random() * lines.length)], null, undefined, { idle: true });
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) armIdle(); });
 
@@ -506,13 +517,16 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   }
   function promptChoice(kind) {
     S.pendingChoice = kind; G.save();
-    const opts = CHOICES[kind].map(o => ({
-      label: t(o.k), locked: o.minAff && S.affection < o.minAff ? t('locked_aff', o.minAff) : '',
+    const opts = CHOICES[kind].filter(o => !o.unl || (G.has && G.has(o.unl))).map(o => ({
+      label: t(o.k),
+      locked: (o.minAff && S.affection < o.minAff ? t('locked_aff', o.minAff) : '') || (G.optLock ? G.optLock(o) : ''),
       pick: () => {
         S.pendingChoice = null;
         if (o.act === 'sleep') return endDay();
         if (o.act === 'map') return G.openMap();
         if (o.act === 'skip') return skipClass(kind);
+        if (o.act === 'walk') return walkHome();
+        if (o.act === 'stay') return G.stayOver();
         if (o.act === 'text') { S.phone = true; S.loc = 'bedroom'; updateScene(); return director('The player picks up their phone and texts Yui. Narrate the phone lighting up in her dark room and her reaction to getting a message from the player so late.'); }
         if (o.skip) return gotoSlot(slot().next ?? S.slot + 1, kind === 'map' ? 'The player lets the hours drift by, doing nothing in particular.' : 'The player says goodbye to Yui and walks home alone. Narrate the parting and the walk.');
         S.loc = o.loc; updateScene(); if (arrive()) return;
@@ -521,23 +535,46 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     }));
     showChoices(t('ask_' + kind), opts);
   }
+  async function walkHome() {
+    S.loc = 'street'; S.minute = Math.min(1439, S.minute + 25); updateScene();
+    const first = S.arcF.walkDay !== S.day; S.arcF.walkDay = S.day; if (first) G.affect(1);   // +1 affection once a day
+    await director("The player offers to walk Yui home and she grumbles that it is 'on the way anyway'. Narrate the walk in the golden hour, the quiet stretch where neither knows what to say, and the goodbye at her gate (a small house with a persimmon tree). (25 minutes pass.)");
+  }
 
   // ---------- slot flow ----------
   async function gotoSlot(i, note) {
+    const nxt = (G.weekend() ? WE_SLOTS : SLOTS)[i];
+    // bell is about to ring and the player is not at school: they simply never made it
+    if (!G.weekend() && nxt.id === 'am' && !atSchool()) return driftSkip();
     S.slot = i; const sl = slot(); S.slotTurns = 0; S.minute = Math.max(S.minute, sl.start); S.phone = false;
+    const strayed = !G.weekend() && sl.id === 'commute' && !!(G.ZONES && G.ZONES.town.includes(S.loc));   // left home early, don't teleport them
     const line = `— ${G.clock()} · ${t('slot_' + sl.id)} —`; S.entries.push({ k: 's', text: line }); addSep(line);
-    if (sl.loc) S.loc = sl.loc; updateScene();
+    if (sl.loc && !strayed) S.loc = sl.loc; updateScene();
     const ev = G.pickEvent?.('start');
     if (ev) { if (sl.choose && sl.choose !== 'night') S.pendingChoice = sl.choose; return G.startEvent(ev); }
     if (sl.choose && sl.choose !== 'night') return promptChoice(sl.choose);
-    await director(note || `Time skip. ${sl.note} Narrate the transition and the new scene.`);
+    await director(strayed
+      ? `The player is still out at ${G.STR.en['loc_' + S.loc]} instead of walking to school. Narrate a short beat: the morning getting later, a far-off bell warning that class starts soon.`
+      : (note || `Time skip. ${sl.note} Narrate the transition and the new scene.`));
+  }
+  async function driftSkip() {
+    S.skips++; S.skipToday = S.day; S.skipHow = 'drift'; S.skipStart = S.minute; S.slot = SLOTS.findIndex(s => s.id === 'skip'); S.slotTurns = 0;
+    S.phone = false; S.talk = null; S.pendingChoice = null; S.quick = [];
+    G.addFact(`Day ${S.day}: the player never made it to class (was at ${G.STR.en['loc_' + S.loc]} when the bell rang).`);
+    sep(`— ${G.clock()} · ${t('slot_skip')} —`); updateScene(); G.sfx('pop'); G.toast(t('drift_toast'), 2600);
+    await director(`The first bell rings far away while the player is still at ${G.STR.en['loc_' + S.loc]}: morning classes started without them. Narrate the realisation and the odd freedom of it. Yui is NOT here; she is in class.`);
+    if (!S.eventRun && !S.pendingChoice && slot().id === 'skip') promptChoice('map');
   }
   const advance = () => (slot().id === 'night' ? null : gotoSlot(slot().next ?? S.slot + 1));
   async function endDay() {
-    S.day++; S.slot = 0; S.slotTurns = 0; S.minute = 420; S.loc = 'bedroom'; S.phone = false; S.dailyQ = DAILY_Q[(S.day - 1) % DAILY_Q.length]; S.talk = null;
+    const stayed = S.loc === 'yui_home';
+    S.day++; S.slot = 0; S.slotTurns = 0; S.minute = 420; S.loc = stayed ? 'yui_home' : 'bedroom'; S.phone = false; S.dailyQ = DAILY_Q[(S.day - 1) % DAILY_Q.length]; S.talk = null;
+    if (stayed) (S.arcF ||= {}).stayDay = S.day;
     const r = Math.random(); S.weather = r < .6 ? 'clear' : r < .8 ? 'cloudy' : 'rain'; G.save();
     const line = `— ${t('day')} ${S.day} · ${G.clock()} —`; S.entries.push({ k: 's', text: line }); addSep(line); updateScene();
-    await director('A new morning. The player slept and wakes up. Narrate the new day and the weather. Yui is not here yet.' + (G.weekend() ? ' It is the weekend, so no school: narrate a lazy morning and the free day ahead.' : ''));
+    await director((stayed
+      ? "A new morning. The player slept over at Yui's house on a spare futon in her room. Yui IS here: narrate waking up in her room, her brother Daichi clattering in the kitchen, Yui pretending she barely slept, and the two of them getting ready for school together."
+      : 'A new morning. The player slept and wakes up. Narrate the new day and the weather. Yui is not here yet.') + (G.weekend() ? ' It is the weekend, so no school: narrate a lazy morning and the free day ahead.' : ''));
   }
 
   // ---------- skipping class ----------
@@ -626,7 +663,9 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   });
   $('#moveBtn', page).addEventListener('click', () => {
     if (busy || S.eventRun || S.pendingChoice) return;
-    if (slot().id === 'night') endDay(); else advance();
+    if (slot().id === 'night') endDay();
+    else if (isStrayed()) G.goTo('school_gate');
+    else advance();
   });
   $('#skipBtn', page).addEventListener('click', () => skipClass());
 
@@ -651,5 +690,6 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   G.on('route', r => { if (r === '/home' && lastSpeech) G.say(lastSpeech.replace(/\n/g, ' ')); });
 
   G.start();
-  G.story = { director, send, update: updateScene, busy: () => busy, slot, present, sep, arrive };
+  const clearPrompt = () => { S.pendingChoice = null; S.quick = []; box.hidden = true; $('#giftPop', page).hidden = true; };
+  G.story = { director, send, update: updateScene, busy: () => busy, slot, present, sep, arrive, clearPrompt };
 })();

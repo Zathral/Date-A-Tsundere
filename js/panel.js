@@ -21,15 +21,15 @@
   });
 
   // ---------- side panel ----------
-  const SECS = ['now', 'rel', 'cond', 'skills', 'goals', 'quests', 'map'];
+  const SECS = ['now', 'rel', 'cond', 'skills', 'goals', 'quests'];
   const side = document.createElement('aside'); side.id = 'sidePanel'; side.className = 'side'; side.setAttribute('aria-label', 'Info');
   side.innerHTML = `<div class="side-top"><button class="chip-btn" type="button" data-cast="yui"></button></div>` + SECS.map(k => `<details class="sec" data-k="${k}"><summary></summary><div class="sec-b"></div></details>`).join('');
   page.prepend(side); page.classList.toggle('side-on', !!S.sideOn);
   $$('details.sec', side).forEach(d => { d.open = !!S.sideOpen[d.dataset.k]; });
   side.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.k) { S.sideOpen[d.dataset.k] = d.open ? 1 : 0; G.save(); } }, true);
   side.addEventListener('click', e => {
-    const go = e.target.closest('[data-go]'), cast = e.target.closest('[data-cast]');
-    if (go) G.goTo(go.dataset.go); else if (cast) G.openCast(cast.dataset.cast);
+    const cast = e.target.closest('[data-cast]');
+    if (cast) G.openCast(cast.dataset.cast);
   });
   const hb = $('.head-btns', page), tog = document.createElement('button'), cb = document.createElement('button');
   [tog, cb].forEach(b => { b.type = 'button'; b.className = 'chip-btn'; }); tog.id = 'sideToggle'; cb.id = 'castBtn'; hb.prepend(tog, cb);
@@ -49,6 +49,7 @@
       const si = G.stageIdx(S.affection), cur = G.STAGE_STARTS[si], nxt = G.STAGE_STARTS[si + 1];
       let h = kv('Yui', esc(t('stage')[si])) + bar(S.affRaw - cur, (nxt ?? cur + 1) - cur, 'pink') + `<div class="sm">♡ ${S.affection}/${G.AFF_MAX} · ${nxt ? `${t('next_lv')}: ${esc(t('stage')[si + 1])} (${nxt})` : t('stage_max')}</div>`;
       if (S.neglect >= 1) h += `<div class="warn">⚠ ${t('drift')}</div>`;
+      if (G.trustHtml) h += G.trustHtml();
       if (S.flags.haruki_met) {
         h += kv('Haruki', esc(G.harukiLabel())) + bar(S.rel.haruki || 0, 10, 'teal') + `<div class="sm">${t('bond')} ${r1(S.rel.haruki || 0)}/10</div>`;
         if (S.jealous > .4) h += kv(`💢 ${t('jeal')}`, `${r1(S.jealous)}/10`) + bar(S.jealous, 10, 'red');
@@ -73,12 +74,8 @@
     goals() { return (G.goalsView ? G.goalsView() : []).map(g => `<div class="goal${g.ok ? ' ok' : ''}">${g.ok ? '✓' : '☐'} ${esc(g.text)}${g.p ? ` (${g.p[0]}/${g.p[1]})` : ''}</div>`).join('') || `<div class="sm">${t('none')}</div>`; },
     quests() {
       const act = G.questList().filter(q => !q.done);
-      return act.map(q => `<div class="quest"><b>📜 ${esc(q.title)}</b><div class="sm">${esc(q.hint)}</div></div>`).join('') || `<div class="sm">${t('no_quests')}</div>`;
-    },
-    map() {
-      const list = G.mapList();
-      return Object.keys(G.ZONES).map(z => `<div class="gh">${t('zone_' + z)}</div><div class="mapgrid">` + list.filter(p => p.zone === z).map(p =>
-        `<button type="button" class="chip-btn mini${p.here ? ' here' : ''}" data-go="${p.id}"${!p.open || p.locked || p.here ? ' disabled' : ''}>${placeName(p.id)} <i>${p.here ? '●' : p.cost + 'm'}${!p.open ? ' ✕' : ''}</i></button>`).join('') + '</div>').join('');
+      return (G.arcPanel ? G.arcPanel() : '') +
+        (act.map(q => `<div class="quest"><b>📜 ${esc(q.title)}</b><div class="sm">${esc(q.hint)}</div></div>`).join('') || `<div class="sm">${t('no_quests')}</div>`);
     }
   };
   let queued = false;

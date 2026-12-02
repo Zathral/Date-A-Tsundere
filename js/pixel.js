@@ -43,6 +43,7 @@
     const scenes = {
       bedroom: () => room('#f7e1ee', '#ff9ac8', '#ffd0e8'),
       home: () => room('#ffe9d2', '#9ad0ff', '#fff'),
+      yui_home: () => scenes.yui_room(),
       yui_room: () => { room('#e9dcff', '#9ad0ff', '#d8ecff'); glow(40, 80, 14, '#bfe6ff', .25 + .1 * Math.sin(f / 6)); r(36, 76, 7, 12, '#fff'); },
       classroom: () => {
         r(0, 0, W, 112, night ? '#6a63a0' : '#f6efe6'); win(112, 22, 70, 50);
