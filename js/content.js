@@ -125,7 +125,7 @@
         O('nonchalant', '"Not your business."', '「ユイには関係ないでしょ」', 'The player told Yui it was none of her business.', -1, { fx: jl(1.5) })])],
       fact: 'Yui asked, too casually, about Haruki.' }),
     E({ id: 'yui_jealous_2', rep: false, slots: SCHOOL, we: false, aff: AFF(8), when: () => S.eventsDone.includes('yui_jealous_1') && S.jealous >= 5, title: T('Crack in the Shell', '殻のひび'),
-      setup: "Yui finally snaps. She says something sharp and unfair about the player always running around after Haruki, her voice shaking, and then looks horrified at herself. This is a raw, emotional argument: swearing and harsh words are allowed, but nothing sexual. It ends with her either storming off or quietly crying.",
+      setup: "Yui finally snaps. She says something sharp and unfair about the player always running around after Haruki, her voice shaking, and then looks horrified at herself. This is a raw, emotional argument: swearing and harsh words are allowed. It ends with her either storming off or quietly crying.",
       beats: ['Yui lets loose, then realizes people are staring and drops her voice to something worse: smaller.', 'She wipes her face with her sleeve and says she is fine, it was nothing, forget it.'],
       choices: [C(0, 'Yui is trembling. The classroom has gone quiet.', 'ユイの肩が震えている。教室は静まり返った。', [
         O('chill', 'Apologize sincerely and stay', '心から謝ってその場に残る', 'The player apologized sincerely and did not leave.', 2, { fx: () => { G.jealous(-3); G.addStatus('stress', 4); } }),
