@@ -85,7 +85,8 @@
   }
   G.goalsView = () => { const d = daily(); return d.ids.map(id => { const g = GOALS.find(x => x.id === id), ok = d.done.includes(id); return { id, ok, text: g[L()], p: !ok && g.prog ? g.prog(d) : null }; }); };
   $('#goalBtn').addEventListener('click', () => { wp.hidden = true; if (!gp.hidden) gp.hidden = true; else renderGoals(); });
-  $('#outfitBtn').addEventListener('click', () => { gp.hidden = true; if (!wp.hidden) wp.hidden = true; else renderWardrobe(false); });
+  $('#outfitBtn').addEventListener('click', () => { gp.hidden = true; if (!wp.hidden) return (wp.hidden = true); if (!G.canChange()) return G.toast(t('no_change')); renderWardrobe(false); });
+  const wear = id => { if (!G.canChange()) return G.toast(t('no_change')); S.outfit = id; G.save(); wp.hidden = true; G.toast(t('changed', OUTFITS[id][L()])); G.story.update(); };
 
   // ================= OUTFITS =================
   const OUTFITS = {
@@ -158,14 +159,6 @@
     brief: "Kaito Mori, 17, basketball-club ace and popular classmate. SMOOTH, FRIENDLY type: easygoing, charming, a little too self-assured, genuinely kind underneath. He openly enjoys Yui's company and says so lightly, but respects the player and loves friendly competition. Not a villain: never rude, pushy or creepy.",
     voice: { en: 'easygoing and warm, light teasing ("hey you two", "not bad")', ja: 'さわやかな男子口調（〜だよな、いいね、ナイス）' },
     react: { great: 'Kaito grins, genuinely impressed, and says so out loud with a fist bump.', flustered: 'Kaito laughs, caught slightly off guard, then returns serve with an easy joke.', corny: 'Kaito laughs kindly, ruffles his own hair and gives a friendly, honest thumbs-up for effort.' } };
-  const spriteK = () => {
-    const c = document.createElement('canvas'); c.width = 32; c.height = 56; c.className = 'yui npc'; c.setAttribute('aria-hidden', 'true');
-    const x = c.getContext('2d'), r = (a, b, w, h, col) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
-    r(8, 28, 16, 18, '#ff8a3d'); r(9, 46, 5, 10, '#3a3f6a'); r(18, 46, 5, 10, '#3a3f6a'); r(5, 29, 4, 14, '#ffd9bf'); r(23, 29, 4, 14, '#ffd9bf');
-    r(9, 10, 14, 15, '#ffd9bf'); r(9, 8, 14, 5, '#3a2a1a'); r(8, 10, 3, 9, '#3a2a1a'); r(21, 10, 3, 9, '#3a2a1a'); r(12, 17, 2, 2, '#222'); r(18, 17, 2, 2, '#222'); r(14, 22, 4, 1, '#c66');
-    return c;
-  };
-  const ns0 = G.npcSprite; G.npcSprite = id => (id === 'kaito' ? spriteK() : ns0(id));
   const pa0 = G.peopleAt; G.peopleAt = loc => { const l = pa0(loc); return !l.includes('kaito') && G.where('kaito') === loc ? [...l, 'kaito'] : l; };
   const where0 = G.where; // schedules for Kaito and for people who moved into the new areas
   G.where = id => {

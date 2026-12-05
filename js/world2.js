@@ -85,6 +85,7 @@
       });
     });
     pop.hidden = false;
+    pop.scrollTop = 0;
   };
 
   // ---------- clothes can only be changed at home or in the school washroom ----------
@@ -108,8 +109,6 @@
   };
   const where1 = G.where; G.where = id => (id === 'haruki' ? (S.flags.haruki_met ? hWhere(S.day, Math.floor(S.minute / 60), G.weekend()) : null) : where1(id));
   const pa1 = G.peopleAt; G.peopleAt = loc => { const l = pa1(loc); return !l.includes('haruki') && G.where('haruki') === loc ? [...l, 'haruki'] : l; };
-  const hImg = () => { const im = new Image(); im.src = 'assets/haruki.png'; im.alt = 'Haruki'; im.className = 'yui npc portrait'; im.draggable = false; im.onerror = () => { im.style.visibility = 'hidden'; }; return im; };
-  const ns1 = G.npcSprite; G.npcSprite = id => (id === 'haruki' ? hImg() : ns1(id));
   G.harukiLabel = () => { const b = S.rel.haruki || 0; return S.route === 'haruki' ? t('h_lbl')[4] : t('h_lbl')[b < 2.5 ? 0 : b < 5 ? 1 : b < 7.5 ? 2 : 3]; };
   Object.assign(G.STR.en, { h_lbl: ['Childhood friend', 'Best friend', 'Flirty close', 'Crush', 'Together'] });
   Object.assign(G.STR.ja, { h_lbl: ['幼なじみ', '大親友', 'ちょっと特別', '好きかも', '恋人'] });
@@ -129,7 +128,7 @@
     const sc = $('#scene'); if (!sc) return;
     const ev = S.eventRun && G.allEvents().find(e => e.id === S.eventRun.id), duo = !!(ev && ev.duo);
     sc.dataset.duo = duo ? 1 : 0; $$('.npc.duo', sc).forEach(n => n.remove());
-    if (duo) { const im = hImg(); im.classList.add('duo'); sc.insertBefore(im, $('#emote')); }
+    if (duo) { const im = G.npcSprite('haruki'); if (im) { im.classList.add('duo'); sc.insertBefore(im, $('#emote')); } }
     Object.keys(G.CAST).forEach(id => { if (!S.met[id] && (G.where(id) === S.loc || S.talk === id)) S.met[id] = 1; });
   });
 })();

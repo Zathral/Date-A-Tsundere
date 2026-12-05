@@ -54,12 +54,15 @@
   const activeEvent = () => S.eventRun && G.allEvents().find(e => e.id === S.eventRun.id);
   const evChoices = ev => ev.choices || (ev.choice ? [ev.choice] : []);
   const setupOf = ev => (typeof ev.setup === 'function' ? ev.setup() : ev.setup);
-  const canSkip = () => !G.weekend() && ['am', 'lunch', 'pm'].includes(slot().id) && !S.eventRun;   // commute isn't class yet
+  const canSkip = () => !G.weekend() && ['am', 'lunch', 'pm'].includes(slot().id) && !S.eventRun && atSchool() && S.skipToday !== S.day;
   const SCHOOL_AREA = ['street', 'school_gate', 'classroom', 'cafeteria', 'rooftop', 'washroom', 'library'];
   const atSchool = () => SCHOOL_AREA.includes(S.loc);
   const isStrayed = () => !G.weekend() && ['wake', 'commute'].includes(slot().id) && !!(G.ZONES && G.ZONES.town.includes(S.loc));
-  const IDLE_MS = 30000;
-  const IDLE_LINES = { en: ['*says nothing*', '*spaces out*'], ja: ['*黙っている*', '*ぼーっとしている*'] };
+  const IDLE_MS = 60000;
+  const IDLE_LINES = [
+    'The player has gone quiet and is staring off into space.',
+    'The player is zoning out and has not said anything for a while.'
+  ];
   let busy = false, rendered = false, lastSpeech = '', idleT, nudges = 0;
 
   // ---------- DOM ----------
@@ -71,9 +74,55 @@
       <div class="log" id="log" role="log" aria-live="polite"></div><div class="choices" id="choices" hidden></div>
       <div class="toolbar"><button class="chip-btn" id="giftBtn" type="button"></button><button class="chip-btn" id="moveBtn" type="button"></button><button class="chip-btn" id="skipBtn" type="button"></button></div>
       <div class="gift-pop" id="giftPop" hidden></div>
-      <form class="composer" id="composer"><input id="said" maxlength="300" autocomplete="off" aria-label="Message"><button type="submit" class="send" id="sendBtn"></button></form></div>`);
+      <form class="composer" id="composer"><div class="field"><div id="ghost" class="ghost" aria-hidden="true"></div><textarea id="said" class="gtxt" rows="1" maxlength="300" autocomplete="off" aria-label="Message" enterkeyhint="send"></textarea><div class="sizer" aria-hidden="true"></div></div><button type="submit" class="send" id="sendBtn"></button></form></div>`);
   page.id = 'storyPage'; G.game.appendChild(page);
   const log = $('#log', page), box = $('#choices', page), said = $('#said', page);
+
+  function makeField(ta, g, onSync) {
+    const box = ta.parentNode; let prev = '', live = [];
+    function caret() {
+      const old = g.querySelector('.caret'); if (old) old.remove();
+      if (ta.selectionStart !== ta.selectionEnd) return;
+      const i = Array.from(ta.value.slice(0, ta.selectionStart)).length, el = document.createElement('span'); el.className = 'caret';
+      g.insertBefore(el, live[Math.min(i, live.length)] || null);
+    }
+    function sync(instant) {
+      const oc = g.querySelector('.caret'); if (oc) oc.remove();
+      const v = ta.value;
+      if (instant) { g.textContent = ''; live = []; prev = ''; box.classList.remove('leaving'); }
+      const a = Array.from(prev), b = Array.from(v); let p = 0, q = 0;
+      while (p < a.length && p < b.length && a[p] === b[p]) p++;
+      while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+      const gone = live.splice(p, a.length - p - q);
+      gone.forEach((el, i) => {
+        el.style.animationDelay = Math.min(i, 12) * 14 + 'ms'; el.classList.remove('fch'); el.classList.add('fout');
+        const kill = () => { el.remove(); box.classList.toggle('leaving', !!g.querySelector('.fout')); };
+        el.addEventListener('animationend', kill, { once: true }); setTimeout(kill, 450);
+      });
+      if (gone.length) box.classList.add('leaving');
+      const ref = live[p] || null;
+      b.slice(p, b.length - q).forEach((c, i) => {
+        const el = document.createElement('span'); el.className = 'fch'; el.style.animationDelay = Math.min(i, 12) * 14 + 'ms'; el.textContent = c;
+        g.insertBefore(el, ref); live.splice(p + i, 0, el);
+      });
+      prev = v; g.scrollTop = ta.scrollTop; caret(); if (onSync) onSync();
+    }
+    ta.addEventListener('input', () => sync());
+    ta.addEventListener('scroll', () => { g.scrollTop = ta.scrollTop; });
+    ta.addEventListener('focus', caret);
+    ['keyup', 'mouseup', 'touchend'].forEach(ev => ta.addEventListener(ev, caret));
+    document.addEventListener('selectionchange', () => { if (document.activeElement === ta) caret(); });
+    return { sync };
+  }
+  const sizer = $('.sizer', page);
+  function autosize() {                                   // measure with a hidden twin so the height can transition
+    const w = said.clientWidth; if (!w) return;
+    sizer.style.width = w + 'px'; sizer.textContent = said.value + '\u200b';
+    said.style.height = Math.min(sizer.offsetHeight, 110) + 'px';
+  }
+  const field = makeField(said, $('#ghost', page), autosize);
+  addEventListener('resize', autosize);
+  said.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer', page).requestSubmit(); } });
 
   const labelUi = () => {
     said.placeholder = t('placeholder'); $('#sendBtn', page).textContent = t('send'); $('#giftBtn', page).textContent = '🎁 ' + t('gift');
@@ -91,6 +140,10 @@
 
   let px;
   function updateScene() {
+    if (!G.weekend() && ['am', 'lunch', 'pm'].includes(slot().id) && !S.eventRun && !S.phone && !atSchool()) {
+      S.skips++; S.skipToday = S.day; S.skipHow = 'drift'; S.skipStart = S.minute;
+      S.slot = SLOTS.findIndex(s => s.id === 'skip'); S.slotTurns = 0; S.pendingChoice = null; S.talk = null; S.quick = []; box.hidden = true;
+    }
     const hour = Math.floor(S.minute / 60), sc = $('#scene', page), loc = S.phone ? 'yui_room' : S.loc;
     (px ||= G.pixelMount($('#env', page))).set(loc, hour, S.weather);
     sc.dataset.wx = S.weather; sc.dataset.out = OUTDOOR.includes(S.loc) && !S.phone ? 1 : 0;
@@ -276,23 +329,24 @@
   // ---------- prompt ----------
   function buildSystem(c) {
     const lang = L(), si = G.stageIdx(S.affection), sl = slot(), ev = c.ev, loc = G.STR.en['loc_' + (S.phone ? 'yui_room' : S.loc)];
+    const npc = S.talk && G.CAST[S.talk] ? G.CAST[S.talk] : null, who = npc ? npc.en : 'Yui';
+    const npcIntro = npc ? `You are the narrator and ${npc.en} in an immersive, wholesome high-school slice-of-life dating sim. ${npc.brief} VOICE: ${npc.voice[lang]}. ${npc.en} is NOT Yui and NOT a tsundere: never use "b-baka", stuttering denials, or insults that hide affection. Yui is not part of this conversation. The player is a classmate${S.username ? ` called "${S.username}"` : ''}. Make it feel like a story, not a chatbot.` : '';
     const langRule = lang === 'ja'
       ? 'Write the narration and Yui\'s speech in natural Japanese (casual tsundere speech: べ、別に…, ばか, 〜なんだから). Translations go in <t> tags (see TRANSLATION below).'
       : 'Write in English, with the occasional Japanese interjection from Yui (e.g. べ、別に, ばか).';
-    return `You are the narrator and Yui in an immersive, wholesome high-school slice-of-life dating sim. Yui is a 17-year-old Japanese classmate and a classic tsundere: proud, brash, easily flustered, quick to deny her feelings ("I-it's not like...", "b-baka"), but secretly curious about the player and caring. The player is a classmate${S.username ? ` called "${S.username}"` : ''}. Make it feel like a story, not a chatbot. Don't be overly mean, remember, you are not mean, just misunderstood. 
+    return `${npc ? npcIntro : `You are the narrator and Yui in an immersive, wholesome high-school slice-of-life dating sim. Yui is a 17-year-old Japanese classmate and a classic tsundere: proud, brash, easily flustered, quick to deny her feelings ("I-it's not like...", "b-baka"), but secretly curious about the player and caring. The player is a classmate${S.username ? ` called "${S.username}"` : ''}. Make it feel like a story, not a chatbot. Don't be overly mean, remember, you are not mean, just misunderstood. `}
 
 SCENE NOW: day ${S.day}, ${G.clock()} (${G.period(Math.floor(S.minute / 60))}), weather: ${S.weather}, location: ${loc}. Phase of day: ${sl.id}. ${sl.note}
 ${S.phone ? 'The player is TEXTING Yui from home late at night. Yui is in her own room, answering on her phone: her speech is her text messages, and the narration shows her room and reactions as the player imagines them.' : ''}
-YUI PRESENT: ${present() ? 'yes' : 'NO. She is not here: leave <s> empty and narrate only the environment, the time passing and the player\'s surroundings.'}
-RELATIONSHIP: ${G.tl('en', 'stage')[si]} (affection ${S.affection}/${G.AFF_MAX}). ${(G.STAGE_BRIEF || STAGE_BRIEF)[si]}
-MOOD: ${MOOD_BRIEF[G.moodId()]} Time-of-day matters: grumpy and half-asleep in the morning, softer and more guarded-down late at night.
+${who.toUpperCase()} PRESENT: ${present() ? 'yes' : 'NO. She is not here: leave <s> empty and narrate only the environment, the time passing and the player\'s surroundings.'}
+${npc ? `RELATIONSHIP: friendliness with the player is ${S.rel[S.talk] || 0}/10.` : `RELATIONSHIP: ${G.tl('en', 'stage')[si]} (affection ${S.affection}/${G.AFF_MAX}). ${(G.STAGE_BRIEF || STAGE_BRIEF)[si]}\nMOOD: ${MOOD_BRIEF[G.moodId()]} Time-of-day matters: grumpy and half-asleep in the morning, softer late at night.`}
 ${ev ? `SPECIAL EVENT: "${ev.title.en}". ${setupOf(ev)}` : ''}${c.beat ? `\nSTORY BEAT FOR THIS REPLY (make it happen naturally): ${c.beat}` : ''}${c.note ? `\nPLAYER CHOICE JUST MADE: ${c.note}` : ''}
 TIME PASSES: about ${c.minutes || 0} minutes passed since your last reply; mention it only if natural.
 ${c.gift ? `PLAYER JUST GAVE ${(G.speakerName?.() || 'Yui').toUpperCase()} A GIFT: ${c.gift.tag} (rarity ${c.gift.r}). React in character: flustered denial, secret delight, and remember it. Gifts raise affection by about ${c.gift.r === 'SSR' ? 2 : 1}.` : ''}
 ${c.daily ? `DAILY QUESTION: sometime this reply or soon, Yui asks the player, in her tsundere way: "${c.daily}". Ask it only once.` : ''}
 ${c.returning ? (c.returning.away > 0 ? `The player was away for ${c.returning.away} real-world day(s). Yui is annoyed they vanished but secretly relieved. Do not mention real-world days literally; say things like "you disappeared".` : `The player has shown up ${c.returning.streak} days in a row. Yui pretends not to notice but is pleased.`) : ''}
-THINGS YUI HAS LEARNED ABOUT THE PLAYER: ${S.memories.length ? S.memories.join('; ') : 'nothing yet'}. Bring one up unprompted now and then.
-GIFTS ALREADY GIVEN: ${S.gifts.length ? S.gifts.slice(-6).join(', ') : 'none'}. She may reference them ("I'm not wearing this because I like it").
+${npc ? '' : `THINGS YUI HAS LEARNED ABOUT THE PLAYER: ${S.memories.length ? S.memories.join('; ') : 'nothing yet'}. Bring one up unprompted now and then.`}
+${npc ? '' : `GIFTS ALREADY GIVEN: ${S.gifts.length ? S.gifts.slice(-6).join(', ') : 'none'}. She may reference them ("I'm not wearing this because I like it").`}
 STORY SO FAR (long-term memory, treat as true): ${S.storyFacts.length ? S.storyFacts.join(' | ') : 'nothing yet'}
 ${G.promptExtra ? G.promptExtra(c) : ''}
 
@@ -301,7 +355,7 @@ ${S.talk ? '' : `YUI'S LIFE (topics she may raise): ${G.YUI_LIFE}`}
 ${c.agenda ? `AGENDA FOR THIS REPLY (work it in naturally, in her tsundere way): ${c.agenda}` : ''}
 ${c.vibe ? `PLAYER'S TONE: the player picked a ${c.vibe} response (chill = calm, steady, kind; nonchalant = unbothered, deadpan; playful = teasing, joking). React to that tone.` : ''}
 
-INPUT: lines from the player in *asterisks* are actions; other text is speech. Lines starting with [Director] are stage directions, not the player speaking: narrate them. Never speak or act for the player.${c.idle ? ' THIS TURN the player stayed silent or zoned out (*says nothing* / *spaces out*): keep the scene exactly where it is and have whoever the player is currently talking to react in their own style (notice the silence, tease, check on them, or carry on with their own thought). Never mention real-world time, being AFK, or the game.' : ''}
+INPUT: lines from the player in *asterisks* are actions; other text is speech. Lines starting with [Director] are stage directions, not the player speaking: narrate them. Never speak or act for the player.${c.idle ? ` THIS TURN the player has gone quiet (a [Director] line says so). Keep the scene where it is and have ${who} react in ${who}'s OWN voice and personality: notice the silence, tease or check on them, or carry on with their own thought. Never mention real-world time, being AFK, or the game.` : ''}
 
 LANGUAGE: ${langRule}
 
@@ -312,7 +366,7 @@ OUTPUT FORMAT (nothing outside the tags; close EVERY tag with its OWN matching c
 <s>Optional third bubble.</s>
 <m>{"emotion":"neutral|flustered|annoyed|smug|soft|sad|happy","affection_delta":0,"memory":"","emote":"anger|blush|love|note|dots|sweat|spark|","opening":"charm|wit|grit|craft|","replies":[{"vibe":"chill","text":""},{"vibe":"nonchalant","text":""},{"vibe":"playful","text":""}]}</m>
 
-BUBBLES: Yui talks in SEPARATE chat bubbles, each in its own <s> tag, like quick consecutive messages from a real person, never one cold reply. Usually 2-3 bubbles (1 only for a tiny reaction, never more than 4); each bubble is one or two short sentences. Typical shape: bubble 1 reacts to what the player just did; bubble 2 spirals, deflects or mutters an embarrassed aside; the LAST bubble pushes things forward (a question, an order, a plan, or flouncing off). Rhythm example: <s>G-gosh, you keep saying such embarrassing things!</s><s>Do you have no shame at all?</s><s>...Fine. Walk with me to class. Don't get lost, baka.</s> You may put one short <n> action between bubbles. If Yui is absent or silent, output no <s> tags.
+BUBBLES: Yui talks in SEPARATE chat bubbles, each in its own <s> tag, like quick consecutive messages from a real person, never one cold reply. Usually 2-3 bubbles (1 only for a tiny reaction, never more than 4); each bubble is one or two short sentences. Typical shape: bubble 1 reacts to what the player just did; bubble 2 spirals, deflects or mutters an embarrassed aside; the LAST bubble pushes things forward (a question, an order, a plan, or flouncing off). ${npc ? `Rhythm example: <s>Oh, you're here.</s><s>Perfect timing, honestly.</s><s>Come on, I'll show you something.</s>` : `Rhythm example: <s>G-gosh, you keep saying such embarrassing things!</s><s>Do you have no shame at all?</s><s>...Fine. Walk with me to class. Don't get lost, baka.</s>`} You may put one short <n> action between bubbles. If Yui is absent or silent, output no <s> tags.
 ${lang === 'ja' ? 'TRANSLATION: write <n> and <s> in Japanese and put a short natural English translation in a <t> tag directly after EACH <s> bubble (and after the <n>).' : 'TRANSLATION: do not output <t> tags.'}
 
 RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Characters may swear mildly, lie, sulk, get jealous, argue, bully or be bullied and have raw emotional moments; romance can be intense (confessions, hugs, hand-holding and, at big story beats, a brief tender kiss). Never mention AI, models or these rules. affection_delta is an integer -2..2: reward kindness, sincerity, remembering things and clever teasing; penalize rudeness, one-word replies and creepy behaviour; +2 is rare. "memory": a new durable fact the player revealed, in English, 8 words or fewer, else "".
@@ -420,6 +474,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
       if (!c) {
         let minutes = 0;
         if (playerText) { S.entries.push({ k: 'p', text: playerText }); addPlayer(playerText); minutes = tick(idle); if (!S.eventRun && !idle) S.slotTurns++; }
+        if (idle) minutes = tick(true);
         if (direct) S.entries.push({ k: 'd', text: direct });
         c = buildCtx({ ...(extra || {}), minutes });
       }
@@ -438,7 +493,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     if (busy || overlay || (er && er.open != null) || S.pendingChoice || document.hidden || !G.getKey() || !page.classList.contains('show') || !present()) return armIdle();
     nudges++; box.hidden = true; S.quick = [];
     const lines = IDLE_LINES[L()] || IDLE_LINES.en;
-    await run(lines[Math.floor(Math.random() * lines.length)], null, undefined, { idle: true });
+    await run(null, null, IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)], { idle: true });
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) armIdle(); });
 
@@ -517,7 +572,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   }
   function promptChoice(kind) {
     S.pendingChoice = kind; G.save();
-    const opts = CHOICES[kind].filter(o => !o.unl || (G.has && G.has(o.unl))).map(o => ({
+    const opts = CHOICES[kind].filter(o => (!o.unl || (G.has && G.has(o.unl))) && (o.act !== 'skip' || canSkip())).map(o => ({
       label: t(o.k),
       locked: (o.minAff && S.affection < o.minAff ? t('locked_aff', o.minAff) : '') || (G.optLock ? G.optLock(o) : ''),
       pick: () => {
@@ -589,7 +644,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     showChoices(t('skip_ask'), [
       { label: t('skip_walk'), pick: () => doSkip('walk') },
       { label: `${t('skip_sick')} [${t('st_wit')}]`, pick: async () => { const r = await G.rollAction('wit', { base: .2, label: t('skip_sick') }); G.addXp('wit', 1); sep(G.chanceLine(r)); doSkip(r.tier === 'great' ? 'excused' : r.tier === 'flustered' ? 'nurse' : 'caught'); } },
-      { label: t('skip_stay'), pick: () => (prev ? promptChoice(prev) : setBusy(false)) }
+      { label: t('skip_stay'), pick: () => (prev ? promptChoice(prev) : (setBusy(false), showQuickIfAny())) }
     ]);
   }
   async function doSkip(how) {
@@ -640,7 +695,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
   $('#giftBtn', page).addEventListener('click', () => {
     const pop = $('#giftPop', page); if (!pop.hidden) { pop.hidden = true; return; }
     if (!present()) return G.toast(t('gift_away'));
-    const items = G.ITEMS.filter(i => S.inventory[i.id]);
+    const items = G.ITEMS.filter(i => S.inventory[i.id] && !i.keep)
     pop.innerHTML = items.length ? '' : `<span class="muted">${t('gift_empty')}</span>`;
     items.forEach(it => {
       const b = el('button', 'chip-btn', `<b>${it.r}</b> ${esc(G.itemName(it))} x${S.inventory[it.id]}`); b.type = 'button';
@@ -659,7 +714,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     const er = S.eventRun; if (er && er.open != null) { (er.cdone ||= []).push(er.open); er.open = null; }
     let extra; setBusy(true);
     try { extra = await G.tryMove?.(v); } catch (err) { console.warn('move check failed', err); } // chat-detected flirt / banter / show-off / snack
-    setBusy(false); said.value = ''; send(v, extra || undefined);
+    setBusy(false); said.value = ''; field.sync(); send(v, extra || undefined);
   });
   $('#moveBtn', page).addEventListener('click', () => {
     if (busy || S.eventRun || S.pendingChoice) return;

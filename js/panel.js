@@ -114,13 +114,14 @@
   let cur = 'yui', win;
   function pic(id) {
     if (id === 'you') return '<img src="assets/profile-avatar.png" alt="">';
-    const p = PROFILE[id]; if (p && p.img) { const em = id === 'yui' ? ([...S.entries].reverse().find(e => e.k === 'y') || {}).em : ''; return `<img class="${em ? 'emo-' + em : ''}" src="${p.img}" alt="${esc(G.CAST[id] ? G.CAST[id].en : id)}">`; }
-    return '<div class="sprite"></div>';
+    const src = G.SPRITES[id];
+    if (src) { const em = id === 'yui' ? ([...S.entries].reverse().find(e => e.k === 'y') || {}).em : ''; return `<img class="${em ? 'emo-' + em : ''}" src="${src}" alt="${esc(G.CAST[id] ? G.CAST[id].en : id)}">`; }
+    return '<div class="sprite"><span style="font-size:64px;color:#9bb9ff;font-weight:900">?</span></div>';
   }
   function view() {
     const id = cur, you = id === 'you', p = PROFILE[id], name = you ? S.username : (id === 'yui' ? 'Yui' : G.CAST[id][L()]);
     $$('.cast-list button', win).forEach(b => b.classList.toggle('on', b.dataset.id === id));
-    $('.cast-pic', win).innerHTML = pic(id); if (!you && !(p && p.img)) $('.cast-pic .sprite', win).append(G.npcSprite(id));
+    $('.cast-pic', win).innerHTML = pic(id);
     let h = `<h3>${esc(name)}</h3>`;
     if (you) {
       const o = G.OUTFITS && G.OUTFITS[S.outfit];
