@@ -9,6 +9,8 @@
   const DAILY_Q = ['What did you eat for breakfast?', 'What is your favourite food?', 'What do you do when you cannot sleep?', 'Which subject do you secretly like?',
     'What is something you are bad at?', 'If you had a free weekend, where would you go?', 'What music do you listen to?', 'What is your favourite season?'];
   const VIBES = G.VIBES, FIT = G.VIBE_FIT;
+  Object.assign(G.STR.en, { late_sleep: 'It is midnight. You stumble into bed, wiped out.', late_sleep_out: 'Midnight. You drag yourself home, barely awake.' });
+  Object.assign(G.STR.ja, { late_sleep: '真夜中。ふらふらとベッドに倒れ込んだ。', late_sleep_out: '真夜中。ふらふらになって家に帰った。' });
 
   // ---------- day cycle ----------
   const SLOTS = [
@@ -29,12 +31,6 @@
     map: [{ act: 'map', k: 'after_map' }, { skip: true, k: 'stay_home' }],
     night: [{ act: 'text', k: 'night_text', unl: 'phone' }, { act: 'stay', k: 'night_stay', unl: 'stayover' }, { act: 'sleep', k: 'night_sleep' }, { act: 'map', k: 'after_map' }]
   };
-  const STAGE_BRIEF = [
-    'You barely know the player. Guarded, curt, a bit dismissive. Tiny cracks of curiosity that you cover up immediately.',
-    'You are getting used to the player. You still snap, but you ask small questions and pretend it is only to fill the silence.',
-    'You consider the player a friend but will never say so. You tease, get flustered by compliments, and bring up things they told you before.',
-    'You care a lot. Embarrassed easily, your harsh words are clearly softer. You slip and say sweet things, then panic.',
-    'You are deeply fond of the player but still tsundere. Vulnerable moments happen, then you retreat into denial.'];
   const MOOD_BRIEF = { tired: 'Sleepy and grumpy: short sentences, yawns, low patience.', annoyed: 'Prickly and snappy, but secretly still listening.', happy: 'Secretly in a good mood; softer than usual and she hates that it shows.' };
 
   const PACE = 1; // 1 = slow (old default was 2 = even slower). Lower = faster days (fewer turns per part of the day)
@@ -492,7 +488,6 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     const overlay = document.querySelector('.overlay:not([hidden]):not(.closing)'), er = S.eventRun;
     if (busy || overlay || (er && er.open != null) || S.pendingChoice || document.hidden || !G.getKey() || !page.classList.contains('show') || !present()) return armIdle();
     nudges++; box.hidden = true; S.quick = [];
-    const lines = IDLE_LINES[L()] || IDLE_LINES.en;
     await run(null, null, IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)], { idle: true });
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) armIdle(); });
@@ -507,6 +502,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
       if (er.k >= ev.beats.length + 2) return finishEvent(ev);
       return showQuickIfAny();
     }
+    if (S.minute >= MIDNIGHT) return forceSleep();
     if (sl.id !== 'night' && S.minute >= sl.end && !S.pendingChoice) return advance();
     if (sl.choose === 'night' && !S.pendingChoice && !S.phone && S.entries.length) return promptChoice('night');
     const key = `${S.day}-${S.slot}`;
@@ -621,7 +617,19 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     if (!S.eventRun && !S.pendingChoice && slot().id === 'skip') promptChoice('map');
   }
   const advance = () => (slot().id === 'night' ? null : gotoSlot(slot().next ?? S.slot + 1));
-  async function endDay() {
+
+  const MIDNIGHT = 1439;
+  async function forceSleep() {
+    if (S.eventRun) return;
+    const home = ['bedroom', 'home', 'yui_home'].includes(S.loc);
+    S.pendingChoice = null; S.quick = []; box.hidden = true;
+    S.flags.rough = S.day;                                   // life.js reads this: short, bad sleep
+    G.addStatus('fatigue', home ? 4 : 10); G.addStatus('stress', home ? 0 : 5);
+    G.toast(t(home ? 'late_sleep' : 'late_sleep_out'), 3200); G.sfx('pop');
+    await endDay(home ? '' : ' The player lost track of time out of the house and finally trudged home at midnight, wiped out. Mention the rough, short night.');
+  }
+  
+  async function endDay(note = '') {
     const stayed = S.loc === 'yui_home';
     S.day++; S.slot = 0; S.slotTurns = 0; S.minute = 420; S.loc = stayed ? 'yui_home' : 'bedroom'; S.phone = false; S.dailyQ = DAILY_Q[(S.day - 1) % DAILY_Q.length]; S.talk = null;
     if (stayed) (S.arcF ||= {}).stayDay = S.day;
@@ -629,7 +637,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     const line = `— ${t('day')} ${S.day} · ${G.clock()} —`; S.entries.push({ k: 's', text: line }); addSep(line); updateScene();
     await director((stayed
       ? "A new morning. The player slept over at Yui's house on a spare futon in her room. Yui IS here: narrate waking up in her room, her brother Daichi clattering in the kitchen, Yui pretending she barely slept, and the two of them getting ready for school together."
-      : 'A new morning. The player slept and wakes up. Narrate the new day and the weather. Yui is not here yet.') + (G.weekend() ? ' It is the weekend, so no school: narrate a lazy morning and the free day ahead.' : ''));
+      : 'A new morning. The player slept and wakes up. Narrate the new day and the weather. Yui is not here yet.') + (G.weekend() ? ' It is the weekend, so no school: narrate a lazy morning and the free day ahead.' : '') + note);
   }
 
   // ---------- skipping class ----------
@@ -687,6 +695,7 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
     if (!moved) S.loc = sv.loc; S.weather = sv.weather; S.phone = sv.phone; G.save();
     G.toast(t('ev_done', ev.title[L()] || ev.title.en, g, c), 3200); G.sfx('sparkle'); G.petalBurst(20);
     sep(`— ${ev.title[L()] || ev.title.en} ✓ —`); updateScene();
+    if (S.minute >= MIDNIGHT) return forceSleep();
     if (sv.pending && !moved) return promptChoice(sv.pending);
     return after();
   }

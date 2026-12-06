@@ -115,7 +115,7 @@
   G.startNextEvent = () => {
     if (S.arcF.cold) return G.toast(t('arc_cold'));
     const ev = G.nextEvent();
-    if (ev && ev.id === 'rooftop' && S.route !== 'haruki' && S.ch < G.CHAPTERS.length) return G.toast(t('arc_rooftop'));
+    if (ev && ev.id === 'rooftop' && S.route !== 'haruki' && S.ch < 4) return G.toast(t('arc_rooftop'));
     return sne();
   };
 

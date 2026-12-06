@@ -66,9 +66,11 @@
     S.talk = null; S.loc = id; S.minute = Math.min(1439, S.minute + info.cost);
     if (early) G.toast(t('map_early'), 3200);
     const who = G.peopleAt(id).map(n => (n === 'yui' ? 'Yui' : G.CAST[n].en));
-    const a = `The player arrives at: ${G.STR.en['loc_' + id]}. ${who.length ? 'Present: ' + who.join(', ') + '.' : 'Nobody the player knows is here.'} Narrate the arrival and the place at this hour, and let anyone present notice the player.${early ? ' It is a school morning and the player is heading AWAY from school: let the time pressure show.' : ''}`;
+    const a = `The player arrives at: ${G.STR.en['loc_' + id]}. ${who.length ? 'Present: ' + who.join(', ') + '.' : 'Nobody the player knows is here.'} Narrate the arrival and the place at this hour. Anyone present notices the player; only the person the player is talking to (or Yui, if she is here) speaks in <s>, everyone else reacts in narration only.${early ? ' ...' : ''}`;
     G.save(); G.renderState(); G.story.update();
     if (G.story.arrive()) return;
+    const others = G.peopleAt(id).filter(n => n !== 'yui');
+    if (!G.story.present() && others.length === 1) S.talk = others[0];
     G.story.director(a);
   };
 

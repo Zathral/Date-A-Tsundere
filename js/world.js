@@ -131,18 +131,8 @@
   const tb = $('#storyPage .toolbar');
   tb.insertAdjacentHTML('beforeend', '<button class="chip-btn" id="mapBtn" type="button"></button>');
   tb.insertAdjacentHTML('afterend', '<div class="gift-pop" id="placeBar" hidden></div><div class="gift-pop" id="mapPop" hidden></div>');
-  const canRoam = () => !S.eventRun && !S.phone && ['wam', 'wpm', 'after', 'skip'].includes(G.story.slot().id);
   const spend = a => { G.save(); G.renderState(); G.story.update(); G.story.director(a); };
 
-  function travel(id) {
-    if (G.story.busy()) return G.toast(t('busy'));
-    S.pendingChoice = null; S.talk = null; S.loc = id; S.minute = Math.min(1439, S.minute + TRAVEL);
-    const who = G.peopleAt(id).map(n => n === 'yui' ? 'Yui' : CAST[n].en);
-    const a = `The player arrives at: ${G.STR.en['loc_' + id]}. ${who.length ? 'Present: ' + who.join(', ') + '.' : 'Nobody the player knows is here.'} Narrate the arrival and the place at this hour, and let anyone present notice the player.`;
-    G.save(); G.renderState(); G.story.update();
-    if (G.story.arrive()) return; // a random event or quest stage took over
-    G.story.director(a);
-  }
   function talk(id) {
     if (G.story.busy()) return G.toast(t('busy'));
     S.talk = id === 'yui' ? null : id; const n = id === 'yui' ? 'Yui' : CAST[id].en;
@@ -244,15 +234,6 @@ Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, an
     if (S.coins < it.shop) { G.sfx('error'); return G.toast(t('no_coins')); }
     S.coins -= it.shop; S.inventory[it.id] = (S.inventory[it.id] || 0) + 1; G.save(); G.renderState(); G.sfx('pop'); G.toast(t('bought', G.itemName(it)));
   }
-  G.openMap = () => {
-    if (!canRoam()) return G.toast(t('map_cant'));
-    const pop = $('#mapPop'), h = Math.floor(S.minute / 60); pop.innerHTML = `<span class="muted">${t('map_title')}</span>`;
-    Object.entries(PLACES).forEach(([id, p]) => {
-      const open = h >= p.open[0] && h < p.open[1], b = el('button', 'chip-btn', `${esc(t('loc_' + id))} · ${t('map_min', TRAVEL)}${open ? '' : ' · ' + t('map_closed')}`);
-      b.type = 'button'; b.disabled = !open || id === S.loc; b.addEventListener('click', () => { pop.hidden = true; travel(id); }); pop.append(b);
-    });
-    pop.hidden = false;
-  };
   function renderPlace() {
     const bar = $('#placeBar'), p = PLACES[S.loc], folks = G.peopleAt(S.loc), h = Math.floor(S.minute / 60), btns = [];
     if (!S.eventRun && !S.phone) {

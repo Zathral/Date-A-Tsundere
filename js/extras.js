@@ -90,20 +90,6 @@
     const el = document.createElement('section'); el.id = id; el.className = 'page ' + cls; G.game.appendChild(el); return el;
   };
 
-  // ---------- milestone CGs ----------
-  const CG = [null,
-    { loc: 'classroom', hour: 16, en: "...Fine. You can sit next to me. Just don't talk too much.", ja: '…いいわ。隣に座っても。ただし、しゃべりすぎないでよね。' },
-    { loc: 'rooftop', hour: 12, en: "Hey... thanks for always showing up. D-don't make it weird.", ja: 'ねえ…いつも来てくれてありがと。へ、変な空気にしないでよね。' },
-    { loc: 'park', hour: 17, en: 'I saved you a seat. Obviously it was empty anyway!', ja: '席、取っといてあげた。どうせ空いてたけど！' },
-    { loc: 'rooftop', hour: 18, en: "If I said I was happy right now, would you laugh? ...Don't answer.", ja: '今、幸せって言ったら笑う？…答えなくていいから。' }];
-  G.showCG = (idx, replay) => {
-    const cg = CG[idx]; if (!cg) return;
-    const el = document.createElement('div'); el.className = 'overlay cg'; el.tabIndex = 0;
-    el.innerHTML = `<div class="cg-frame"><div class="cg-art"><div class="env-px"></div><img src="assets/main-character.png" alt=""></div>
-      <h3>${G.t('stage')[idx]}${replay ? '' : ' · ' + G.t('cg_unlock')}</h3><p>${cg[L()]}</p><small>${G.t('cg_tap')}</small></div>`;
-    G.game.appendChild(el); G.pixelMount($('.env-px', el)).set(cg.loc, cg.hour); el.focus(); G.sfx('sparkle'); G.voice('soft'); G.petalBurst(replay ? 12 : 40);
-    el.addEventListener('click', () => el.remove()); el.addEventListener('keydown', () => el.remove());
-  };
 
   // ---------- gacha ----------
   const gp = mkPage('gachaPage'), RAR = { N: '#7a8fc7', R: '#3aa6ff', SR: '#b45cff', SSR: '#ffb21e' };

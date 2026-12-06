@@ -102,7 +102,6 @@
   G.OUTFITS = OUTFITS;
   const bonusText = o => (o.bonus ? '(+' + Object.entries(o.bonus).map(([k, v]) => `${v} ${t('st_' + k)}`).join(', ') + ')' : '');
   function grantOutfit(id) { if (S.wardrobe.includes(id)) return; S.wardrobe.push(id); G.save(); G.toast(t('got_outfit', OUTFITS[id][L()]), 3000); G.sfx('sparkle'); }
-  const wear = id => { S.outfit = id; G.save(); wp.hidden = true; G.toast(t('changed', OUTFITS[id][L()])); G.story.update(); };
   function buyOutfit(id) {
     const o = OUTFITS[id]; if (S.coins < o.price) { G.sfx('error'); return G.toast(t('no_coins')); }
     S.coins -= o.price; S.wardrobe.push(id); G.save(); G.renderState(); G.sfx('pop'); G.toast(t('bought_o', o[L()])); renderWardrobe(true);

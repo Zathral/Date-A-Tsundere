@@ -66,11 +66,11 @@ test('chat is a story page and Yui replies', async ({ page }) => {
   await page.getByRole('button', { name: 'Chat' }).click();
   await expect(page.locator('#storyPage')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Story with Yui' })).toBeVisible();
-  await expect(page.locator('#log .entry.yui')).toHaveCount(1);        // opening scene
+  await expect(page.locator('#log .entry.yui')).toHaveCount(2);        // opening scene (<n> + <s>)
   await page.locator('#said').fill('*waves* I like ramen');
   await page.locator('#sendBtn').click();
-  await expect(page.locator('#log .entry.yui')).toHaveCount(2);
-  await expect(page.locator('#staminaText')).toHaveText('2/20');
+  await expect(page.locator('#log .entry.yui')).toHaveCount(4);        // +2 bubbles from Yui's reply
+  await expect(page.locator('#staminaText')).toHaveText('2/50');
   await page.locator('#storyPage').getByRole('button', { name: 'Home' }).click();
   await expect(page.locator('#storyPage')).toBeHidden();
 });

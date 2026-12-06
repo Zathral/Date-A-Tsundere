@@ -175,7 +175,7 @@
       if (!ensure() || timer) return;
       const scale = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33]; let i = 2, n = 0;
       timer = setInterval(() => {
-        if (ctx.state !== 'running' || vol('music') === 0) return;
+        if (ctx.state !== 'running' || vol('music') === 0 || G.musicFile) return;
         i = clamp(i + [-2, -1, 0, 1, 2][Math.floor(Math.random() * 5)], 0, scale.length - 1);
         const t0 = ctx.currentTime; tone(scale[i], t0, 1.6, 'triangle', .1, music); if (n++ % 4 === 0) tone(scale[0] / 2, t0, 2.4, 'sine', .14, music);
       }, 520);
