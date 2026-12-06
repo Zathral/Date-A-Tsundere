@@ -102,6 +102,7 @@
     sato: { role: T('Shopkeeper on the shopping street', '商店街のお店の主'), age: 70, bio: T('Salty, shrewd and funny. Hides life advice in complaints.', '口は悪いが目は確か。愚痴に人生の知恵を隠す。'), likes: T('Haggling, gossip, taiyaki', '値切り、噂話、たい焼き'), dislikes: T('Rude kids, wasted food', '失礼な子、食べ物の無駄') },
     kaito: { role: T('Basketball ace · Classmate', 'バスケ部のエース'), age: 17, bio: T('Smooth, friendly and a bit too confident. A fair rival, never a villain.', '爽やかで少し自信過剰。ライバルだけど悪者ではない。'), likes: T('Basketball, friendly competition', 'バスケ、正々堂々の勝負'), dislikes: T('Dirty play', '卑怯なプレー') }
   };
+  Object.assign(PROFILE, G.PROFILE_EXTRA);
   const THINK = [
     T('Who? Oh. The classmate. Whatever.', '誰？ああ、クラスの人。別に。'), T('At least you remember my name. Barely.', '名前は覚えてるみたいね。ギリギリ。'), T('You are tolerable. Do not get used to hearing that.', 'まあ、悪くないわ。調子に乗らないでね。'),
     T('A friend. FRIEND. Stop smiling.', '友達。友達だからね。にやにやしないで。'), T('She keeps an eye on you more than she admits.', '認めないけど、いつもあなたを目で追っている。'), T('Her heart does something stupid when you talk to her.', 'あなたと話すと、心臓がおかしくなる。'),
@@ -156,7 +157,7 @@
   G.openCast = (id = 'yui') => {
     if (!win) buildWin(); cur = known(id) ? id : 'yui';
     $('h2', win).textContent = t('cast_title');
-    $('.cast-list', win).innerHTML = ['you', 'yui', 'haruki', 'mika', 'ren', 'haruka', 'sato', 'kaito'].map(k => `<button type="button" data-id="${k}"${known(k) ? '' : ' disabled'}>${known(k) ? esc(k === 'you' ? S.username : k === 'yui' ? 'Yui' : G.CAST[k][L()]) : t('unknown')}</button>`).join('');
+    $('.cast-list', win).innerHTML = ['you', 'yui', ...Object.keys(G.CAST)].map(k => `<button type="button" data-id="${k}"${known(k) ? '' : ' disabled'}>${known(k) ? esc(k === 'you' ? S.username : k === 'yui' ? 'Yui' : G.CAST[k][L()]) : t('unknown')}</button>`).join('');
     win.classList.remove('closing'); win.hidden = false; view(); $('.x-btn', win).focus();
   };
   const go0 = G.go; G.go = (route, ev) => (route === '/profile' ? G.openCast('you') : go0(route, ev)); // the home screen avatar opens your profile

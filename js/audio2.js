@@ -14,6 +14,7 @@
     beach: 'beach', grave: 'shrine', gym: 'tension', storeroom: 'tension' };
   const vol = () => (G.settings.mute ? 0 : G.settings.master / 100) * G.settings.music / 100;
   const M = G.music = { want: undefined, evMus: undefined, decks: [], unlocked: false, cue: null, mark: 0 };
+  M.LOC = LOC; M.TRACKS = TRACKS;
   const kill = e => { e._dead = true; e.pause(); e.removeAttribute('src'); };
   const spawn = d => {
     const o = TRACKS[d.id] || {}, e = new Audio(BASE + (o.file || d.id + '.mp3'));
