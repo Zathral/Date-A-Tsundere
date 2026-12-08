@@ -44,7 +44,7 @@
   const qs = id => (S.quests[id] ||= { stage: -1, day: 0 });
   const Q = (id, n) => ({ quest: [id, n] });
   const npcHere = id => G.where(id) === S.loc;
-  const HOW = { walk: 'quietly slipped out', excused: 'faked a stomachache and was excused', nurse: 'faked a stomachache but the nurse saw through it', caught: 'got caught sneaking out' };
+  const HOW = { walk: 'quietly slipped out', excused: 'faked a stomachache and was excused', nurse: 'faked a stomachache but the nurse saw through it', caught: 'got caught sneaking out', drift: 'wandered off before school and never turned up' };
 
   G.addFact = f => { S.storyFacts = [f, ...(S.storyFacts || []).filter(x => x !== f)].slice(0, 12); G.save(); };
   G.hasGift = () => G.ITEMS.some(i => i.r !== 'N' && !i.keep && S.inventory[i.id] > 0);

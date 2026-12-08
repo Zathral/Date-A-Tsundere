@@ -48,7 +48,9 @@
   const ZONES = { school: ['school_gate', 'classroom', 'cafeteria', 'rooftop', 'washroom', 'library'], town: ['shopping', 'cafe', 'park', 'riverside', 'shrine', 'arcade', 'bookstore', 'aquarium'], home: ['bedroom', 'home'] };
   const zoneOf = id => Object.keys(ZONES).find(z => ZONES[z].includes(id)) || 'town';
   const moveCost = (a, b) => { if (a === b) return 0; const x = zoneOf(a), y = zoneOf(b); return x === y ? 5 : (x === 'home' || y === 'home') ? 20 : 15; };
-  const classBound = () => !S.eventRun && ['commute', 'am', 'pm'].includes(G.story.slot().id);
+  const ROAM = ['wake', 'commute', 'after', 'evening', 'night', 'skip', 'wwake', 'wam', 'wpm'];
+  G.classBound = () => !S.eventRun && ['am', 'pm'].includes(G.story.slot().id);   // commute is NOT class
+  G.canRoam = () => !S.eventRun && !S.phone && ROAM.includes(G.story.slot().id);
   G.ZONES = ZONES; G.zoneOf = zoneOf;
   G.mapList = () => {
     const h = Math.floor(S.minute / 60);
@@ -56,18 +58,25 @@
   };
   G.goTo = id => {
     if (G.story.busy()) return G.toast(t('map_busy'));
-    if (S.eventRun || S.phone) return G.toast(t('map_cant'));
-    if (classBound()) { const b = $('#skipBtn'); if (b && !b.hidden && !b.disabled) { G.toast(t('class_leave')); b.click(); } else G.toast(t('map_cant')); return; }
+    if (!G.canRoam()) return G.toast(G.classBound() ? t('class_leave') : t('map_cant'));
     const info = G.mapList().find(p => p.id === id); if (!info || info.here || !info.open || info.locked) return;
-    S.pendingChoice = null; S.talk = null; S.loc = id; S.minute = Math.min(1439, S.minute + info.cost);
+    const early = !G.weekend() && ['wake', 'commute'].includes(G.story.slot().id) && zoneOf(id) === 'town';
+    G.story.clearPrompt();                                   // hides stale lunch/after-school buttons
+    const pop = $('#mapPop'); if (pop) pop.hidden = true;
+    S.talk = null; S.loc = id; S.minute = Math.min(1439, S.minute + info.cost);
+    if (early) G.toast(t('map_early'), 3200);
     const who = G.peopleAt(id).map(n => (n === 'yui' ? 'Yui' : G.CAST[n].en));
-    const a = `The player arrives at: ${G.STR.en['loc_' + id]}. ${who.length ? 'Present: ' + who.join(', ') + '.' : 'Nobody the player knows is here.'} Narrate the arrival and the place at this hour, and let anyone present notice the player.`;
+    const a = `The player arrives at: ${G.STR.en['loc_' + id]}. ${who.length ? 'Present: ' + who.join(', ') + '.' : 'Nobody the player knows is here.'} Narrate the arrival and the place at this hour. Anyone present notices the player; only the person the player is talking to (or Yui, if she is here) speaks in <s>, everyone else reacts in narration only.${early ? ' ...' : ''}`;
     G.save(); G.renderState(); G.story.update();
     if (G.story.arrive()) return;
+    const others = G.peopleAt(id).filter(n => n !== 'yui');
+    if (!G.story.present() && others.length === 1) S.talk = others[0];
     G.story.director(a);
   };
+
   G.openMap = () => {
-    const pop = $('#mapPop'); if (S.eventRun || S.phone) return G.toast(t('map_cant'));
+    const pop = $('#mapPop');
+    if (!G.canRoam()) { if (pop) pop.hidden = true; return G.toast(G.classBound() ? t('class_leave') : t('map_cant')); }
     if (!pop.hidden) { pop.hidden = true; return; }
     pop.innerHTML = `<span class="muted">${t('map_title')}</span>`; const list = G.mapList();
     Object.keys(ZONES).forEach(z => {
@@ -78,14 +87,16 @@
       });
     });
     pop.hidden = false;
+    pop.scrollTop = 0;
   };
 
   // ---------- clothes can only be changed at home or in the school washroom ----------
   G.canChange = () => ['bedroom', 'home', 'washroom'].includes(S.loc) && !S.phone;
   let lastLoc = S.loc;
   G.on('scene', () => {
-    const b = $('#outfitBtn'); if (!b) return; b.hidden = !G.canChange();
-    if (S.loc !== lastLoc) { lastLoc = S.loc; const p = $('#outfitPop'); if (p) p.hidden = true; const m = $('#mapPop'); if (m) m.hidden = true; }
+    const b = $('#mapBtn'), ok = G.canRoam();
+    if (b) b.hidden = !ok;
+    if (!ok) { const p = $('#mapPop'); if (p) p.hidden = true; }
   });
 
   // ---------- Haruki: outgoing childhood friend ----------
@@ -100,8 +111,6 @@
   };
   const where1 = G.where; G.where = id => (id === 'haruki' ? (S.flags.haruki_met ? hWhere(S.day, Math.floor(S.minute / 60), G.weekend()) : null) : where1(id));
   const pa1 = G.peopleAt; G.peopleAt = loc => { const l = pa1(loc); return !l.includes('haruki') && G.where('haruki') === loc ? [...l, 'haruki'] : l; };
-  const hImg = () => { const im = new Image(); im.src = 'assets/haruki.png'; im.alt = 'Haruki'; im.className = 'yui npc portrait'; im.draggable = false; im.onerror = () => { im.style.visibility = 'hidden'; }; return im; };
-  const ns1 = G.npcSprite; G.npcSprite = id => (id === 'haruki' ? hImg() : ns1(id));
   G.harukiLabel = () => { const b = S.rel.haruki || 0; return S.route === 'haruki' ? t('h_lbl')[4] : t('h_lbl')[b < 2.5 ? 0 : b < 5 ? 1 : b < 7.5 ? 2 : 3]; };
   Object.assign(G.STR.en, { h_lbl: ['Childhood friend', 'Best friend', 'Flirty close', 'Crush', 'Together'] });
   Object.assign(G.STR.ja, { h_lbl: ['幼なじみ', '大親友', 'ちょっと特別', '好きかも', '恋人'] });
@@ -121,7 +130,7 @@
     const sc = $('#scene'); if (!sc) return;
     const ev = S.eventRun && G.allEvents().find(e => e.id === S.eventRun.id), duo = !!(ev && ev.duo);
     sc.dataset.duo = duo ? 1 : 0; $$('.npc.duo', sc).forEach(n => n.remove());
-    if (duo) { const im = hImg(); im.classList.add('duo'); sc.insertBefore(im, $('#emote')); }
+    if (duo) { const im = G.npcSprite('haruki'); if (im) { im.classList.add('duo'); sc.insertBefore(im, $('#emote')); } }
     Object.keys(G.CAST).forEach(id => { if (!S.met[id] && (G.where(id) === S.loc || S.talk === id)) S.met[id] = 1; });
   });
 })();

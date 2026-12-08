@@ -21,15 +21,15 @@
   });
 
   // ---------- side panel ----------
-  const SECS = ['now', 'rel', 'cond', 'skills', 'goals', 'quests', 'map'];
+  const SECS = ['now', 'rel', 'cond', 'skills', 'goals', 'quests'];
   const side = document.createElement('aside'); side.id = 'sidePanel'; side.className = 'side'; side.setAttribute('aria-label', 'Info');
   side.innerHTML = `<div class="side-top"><button class="chip-btn" type="button" data-cast="yui"></button></div>` + SECS.map(k => `<details class="sec" data-k="${k}"><summary></summary><div class="sec-b"></div></details>`).join('');
   page.prepend(side); page.classList.toggle('side-on', !!S.sideOn);
   $$('details.sec', side).forEach(d => { d.open = !!S.sideOpen[d.dataset.k]; });
   side.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.k) { S.sideOpen[d.dataset.k] = d.open ? 1 : 0; G.save(); } }, true);
   side.addEventListener('click', e => {
-    const go = e.target.closest('[data-go]'), cast = e.target.closest('[data-cast]');
-    if (go) G.goTo(go.dataset.go); else if (cast) G.openCast(cast.dataset.cast);
+    const cast = e.target.closest('[data-cast]');
+    if (cast) G.openCast(cast.dataset.cast);
   });
   const hb = $('.head-btns', page), tog = document.createElement('button'), cb = document.createElement('button');
   [tog, cb].forEach(b => { b.type = 'button'; b.className = 'chip-btn'; }); tog.id = 'sideToggle'; cb.id = 'castBtn'; hb.prepend(tog, cb);
@@ -49,6 +49,7 @@
       const si = G.stageIdx(S.affection), cur = G.STAGE_STARTS[si], nxt = G.STAGE_STARTS[si + 1];
       let h = kv('Yui', esc(t('stage')[si])) + bar(S.affRaw - cur, (nxt ?? cur + 1) - cur, 'pink') + `<div class="sm">♡ ${S.affection}/${G.AFF_MAX} · ${nxt ? `${t('next_lv')}: ${esc(t('stage')[si + 1])} (${nxt})` : t('stage_max')}</div>`;
       if (S.neglect >= 1) h += `<div class="warn">⚠ ${t('drift')}</div>`;
+      if (G.trustHtml) h += G.trustHtml();
       if (S.flags.haruki_met) {
         h += kv('Haruki', esc(G.harukiLabel())) + bar(S.rel.haruki || 0, 10, 'teal') + `<div class="sm">${t('bond')} ${r1(S.rel.haruki || 0)}/10</div>`;
         if (S.jealous > .4) h += kv(`💢 ${t('jeal')}`, `${r1(S.jealous)}/10`) + bar(S.jealous, 10, 'red');
@@ -73,12 +74,8 @@
     goals() { return (G.goalsView ? G.goalsView() : []).map(g => `<div class="goal${g.ok ? ' ok' : ''}">${g.ok ? '✓' : '☐'} ${esc(g.text)}${g.p ? ` (${g.p[0]}/${g.p[1]})` : ''}</div>`).join('') || `<div class="sm">${t('none')}</div>`; },
     quests() {
       const act = G.questList().filter(q => !q.done);
-      return act.map(q => `<div class="quest"><b>📜 ${esc(q.title)}</b><div class="sm">${esc(q.hint)}</div></div>`).join('') || `<div class="sm">${t('no_quests')}</div>`;
-    },
-    map() {
-      const list = G.mapList();
-      return Object.keys(G.ZONES).map(z => `<div class="gh">${t('zone_' + z)}</div><div class="mapgrid">` + list.filter(p => p.zone === z).map(p =>
-        `<button type="button" class="chip-btn mini${p.here ? ' here' : ''}" data-go="${p.id}"${!p.open || p.locked || p.here ? ' disabled' : ''}>${placeName(p.id)} <i>${p.here ? '●' : p.cost + 'm'}${!p.open ? ' ✕' : ''}</i></button>`).join('') + '</div>').join('');
+      return (G.arcPanel ? G.arcPanel() : '') +
+        (act.map(q => `<div class="quest"><b>📜 ${esc(q.title)}</b><div class="sm">${esc(q.hint)}</div></div>`).join('') || `<div class="sm">${t('no_quests')}</div>`);
     }
   };
   let queued = false;
@@ -105,6 +102,7 @@
     sato: { role: T('Shopkeeper on the shopping street', '商店街のお店の主'), age: 70, bio: T('Salty, shrewd and funny. Hides life advice in complaints.', '口は悪いが目は確か。愚痴に人生の知恵を隠す。'), likes: T('Haggling, gossip, taiyaki', '値切り、噂話、たい焼き'), dislikes: T('Rude kids, wasted food', '失礼な子、食べ物の無駄') },
     kaito: { role: T('Basketball ace · Classmate', 'バスケ部のエース'), age: 17, bio: T('Smooth, friendly and a bit too confident. A fair rival, never a villain.', '爽やかで少し自信過剰。ライバルだけど悪者ではない。'), likes: T('Basketball, friendly competition', 'バスケ、正々堂々の勝負'), dislikes: T('Dirty play', '卑怯なプレー') }
   };
+  Object.assign(PROFILE, G.PROFILE_EXTRA);
   const THINK = [
     T('Who? Oh. The classmate. Whatever.', '誰？ああ、クラスの人。別に。'), T('At least you remember my name. Barely.', '名前は覚えてるみたいね。ギリギリ。'), T('You are tolerable. Do not get used to hearing that.', 'まあ、悪くないわ。調子に乗らないでね。'),
     T('A friend. FRIEND. Stop smiling.', '友達。友達だからね。にやにやしないで。'), T('She keeps an eye on you more than she admits.', '認めないけど、いつもあなたを目で追っている。'), T('Her heart does something stupid when you talk to her.', 'あなたと話すと、心臓がおかしくなる。'),
@@ -117,13 +115,14 @@
   let cur = 'yui', win;
   function pic(id) {
     if (id === 'you') return '<img src="assets/profile-avatar.png" alt="">';
-    const p = PROFILE[id]; if (p && p.img) { const em = id === 'yui' ? ([...S.entries].reverse().find(e => e.k === 'y') || {}).em : ''; return `<img class="${em ? 'emo-' + em : ''}" src="${p.img}" alt="${esc(G.CAST[id] ? G.CAST[id].en : id)}">`; }
-    return '<div class="sprite"></div>';
+    const src = G.SPRITES[id];
+    if (src) { const em = id === 'yui' ? ([...S.entries].reverse().find(e => e.k === 'y') || {}).em : ''; return `<img class="${em ? 'emo-' + em : ''}" src="${src}" alt="${esc(G.CAST[id] ? G.CAST[id].en : id)}">`; }
+    return '<div class="sprite"><span style="font-size:64px;color:#9bb9ff;font-weight:900">?</span></div>';
   }
   function view() {
     const id = cur, you = id === 'you', p = PROFILE[id], name = you ? S.username : (id === 'yui' ? 'Yui' : G.CAST[id][L()]);
     $$('.cast-list button', win).forEach(b => b.classList.toggle('on', b.dataset.id === id));
-    $('.cast-pic', win).innerHTML = pic(id); if (!you && !(p && p.img)) $('.cast-pic .sprite', win).append(G.npcSprite(id));
+    $('.cast-pic', win).innerHTML = pic(id);
     let h = `<h3>${esc(name)}</h3>`;
     if (you) {
       const o = G.OUTFITS && G.OUTFITS[S.outfit];
@@ -158,7 +157,7 @@
   G.openCast = (id = 'yui') => {
     if (!win) buildWin(); cur = known(id) ? id : 'yui';
     $('h2', win).textContent = t('cast_title');
-    $('.cast-list', win).innerHTML = ['you', 'yui', 'haruki', 'mika', 'ren', 'haruka', 'sato', 'kaito'].map(k => `<button type="button" data-id="${k}"${known(k) ? '' : ' disabled'}>${known(k) ? esc(k === 'you' ? S.username : k === 'yui' ? 'Yui' : G.CAST[k][L()]) : t('unknown')}</button>`).join('');
+    $('.cast-list', win).innerHTML = ['you', 'yui', ...Object.keys(G.CAST)].map(k => `<button type="button" data-id="${k}"${known(k) ? '' : ' disabled'}>${known(k) ? esc(k === 'you' ? S.username : k === 'yui' ? 'Yui' : G.CAST[k][L()]) : t('unknown')}</button>`).join('');
     win.classList.remove('closing'); win.hidden = false; view(); $('.x-btn', win).focus();
   };
   const go0 = G.go; G.go = (route, ev) => (route === '/profile' ? G.openCast('you') : go0(route, ev)); // the home screen avatar opens your profile

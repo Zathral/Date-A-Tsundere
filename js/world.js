@@ -61,7 +61,12 @@
   };
   G.where = id => WHERE[id](S.day, Math.floor(S.minute / 60), G.weekend());
   G.peopleAt = loc => Object.keys(WHERE).filter(id => G.where(id) === loc);
-  G.yuiHere = () => !(G.weekend() && G.story.slot().choose === 'map') || G.where('yui') === S.loc;
+  G.yuiHere = () => {
+    const s = G.story.slot();
+    if (G.weekend() && s.choose === 'map') return G.where('yui') === S.loc;
+    if (s.id === 'after' && !['school_gate', 'classroom', 'cafeteria', 'rooftop', 'washroom', 'library', 'park', 'street'].includes(S.loc)) return false;
+    return true;
+  };
   G.speakerName = () => (S.talk && CAST[S.talk] ? CAST[S.talk].en : 'Yui');
   G.npcRel = (id, d) => { if (!d) return; S.rel[id] = clamp((S.rel[id] || 0) + d, 0, 10); G.toast(`${CAST[id][L()]} ${d > 0 ? '+' : ''}${d}`); };
   G.promptExtra = () => {
@@ -126,18 +131,8 @@
   const tb = $('#storyPage .toolbar');
   tb.insertAdjacentHTML('beforeend', '<button class="chip-btn" id="mapBtn" type="button"></button>');
   tb.insertAdjacentHTML('afterend', '<div class="gift-pop" id="placeBar" hidden></div><div class="gift-pop" id="mapPop" hidden></div>');
-  const canRoam = () => !S.eventRun && !S.phone && ['wam', 'wpm', 'after', 'skip'].includes(G.story.slot().id);
   const spend = a => { G.save(); G.renderState(); G.story.update(); G.story.director(a); };
 
-  function travel(id) {
-    if (G.story.busy()) return G.toast(t('busy'));
-    S.pendingChoice = null; S.talk = null; S.loc = id; S.minute = Math.min(1439, S.minute + TRAVEL);
-    const who = G.peopleAt(id).map(n => n === 'yui' ? 'Yui' : CAST[n].en);
-    const a = `The player arrives at: ${G.STR.en['loc_' + id]}. ${who.length ? 'Present: ' + who.join(', ') + '.' : 'Nobody the player knows is here.'} Narrate the arrival and the place at this hour, and let anyone present notice the player.`;
-    G.save(); G.renderState(); G.story.update();
-    if (G.story.arrive()) return; // a random event or quest stage took over
-    G.story.director(a);
-  }
   function talk(id) {
     if (G.story.busy()) return G.toast(t('busy'));
     S.talk = id === 'yui' ? null : id; const n = id === 'yui' ? 'Yui' : CAST[id].en;
@@ -171,9 +166,10 @@
   async function classify(text, hint, name) {
     if (!G.getKey()) return null;
     const last = [...S.entries].reverse().find(e => e.k === 'y');
+    const lastLine = last ? (last.segs || []).filter(s => s.k === 's').map(s => s.text).join(' ') : '';
     const prompt = `You are the game master of a wholesome dating sim. Decide if the player's latest message is a deliberate social "move" aimed at ${name}.
 Move types: charm (flirty compliment or sweet-talk), wit (playful banter, teasing, a clever comeback), grit (showing off courage or skill, taking a dare), craft (offering something they made, like food).
-Scene: ${G.STR.en['loc_' + (S.phone ? 'yui_room' : S.loc)]}, ${G.clock()}. ${name} last said: "${(last && last.s) || ''}". ${hint ? `${name} just opened the door to a "${hint}" moment.` : ''}
+Scene: ${G.STR.en['loc_' + (S.phone ? 'yui_room' : S.loc)]}, ${G.clock()}. ${name} last said: "${lastLine}". ${hint ? `${name} just opened the door to a "${hint}" moment.` : ''}
 Player message: "${text}"
 Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, answers to questions, small talk, plain statements, anything that is not a clear attempt, or any moment where it would be inappropriate (she is upset, a serious talk).`;
     for (const model of [...G.MODELS].reverse()) { // lite fallback model first: fast and cheap
@@ -201,7 +197,7 @@ Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, an
     const a = SOCIAL.find(x => x.stat === mv);
     if (!a) return null;
     G.toast(t('moment', t('st_' + a.stat)), 1600);
-    const bond = (who === 'yui' ? S.affection / 20 : (S.rel[who] || 0) / 10) * .1 + (who === 'yui' ? ({ happy: .05, annoyed: -.05 }[G.moodId()] || 0) : 0);
+    const bond = (who === 'yui' ? S.affection / (G.AFF_MAX || 20) : (S.rel[who] || 0) / 10) * .1 + (who === 'yui' ? ({ happy: .05, annoyed: -.05 }[G.moodId()] || 0) : 0);
     const res = await G.rollAction(a.stat, { base: a.base, bonus: bond, label: a[L()] });
     G.addXp(a.stat, 1); S.moveCool = 3; G.track?.('move');
     const delta = { great: 2, flustered: 1, corny: -1 }[res.tier], what = a.note.replace('{n}', name);
@@ -238,15 +234,6 @@ Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, an
     if (S.coins < it.shop) { G.sfx('error'); return G.toast(t('no_coins')); }
     S.coins -= it.shop; S.inventory[it.id] = (S.inventory[it.id] || 0) + 1; G.save(); G.renderState(); G.sfx('pop'); G.toast(t('bought', G.itemName(it)));
   }
-  G.openMap = () => {
-    if (!canRoam()) return G.toast(t('map_cant'));
-    const pop = $('#mapPop'), h = Math.floor(S.minute / 60); pop.innerHTML = `<span class="muted">${t('map_title')}</span>`;
-    Object.entries(PLACES).forEach(([id, p]) => {
-      const open = h >= p.open[0] && h < p.open[1], b = el('button', 'chip-btn', `${esc(t('loc_' + id))} · ${t('map_min', TRAVEL)}${open ? '' : ' · ' + t('map_closed')}`);
-      b.type = 'button'; b.disabled = !open || id === S.loc; b.addEventListener('click', () => { pop.hidden = true; travel(id); }); pop.append(b);
-    });
-    pop.hidden = false;
-  };
   function renderPlace() {
     const bar = $('#placeBar'), p = PLACES[S.loc], folks = G.peopleAt(S.loc), h = Math.floor(S.minute / 60), btns = [];
     if (!S.eventRun && !S.phone) {
@@ -267,21 +254,19 @@ Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, an
     $('#mapBtn').textContent = '🗺 ' + t('map_btn');
     const sc = $('#scene'), y = $('#yui'); $$('.npc', sc).forEach(n => n.remove());
     if (S.talk && G.where(S.talk) !== S.loc && !S.eventRun) S.talk = null;
-    if (S.talk) { y.classList.add('away'); sc.insertBefore(G.npcSprite(S.talk), $('#emote')); }
+    if (S.talk) { y.classList.add('away'); const sp = G.npcSprite(S.talk); if (sp) sc.insertBefore(sp, $('#emote')); }
     renderPlace();
   };
   $('#mapBtn').addEventListener('click', () => { const pop = $('#mapPop'); pop.hidden ? G.openMap() : (pop.hidden = true); });
   G.on('scene', sync); G.on('lang', sync);
 
-  // ---------- tiny pixel people for NPCs ----------
-  const SPR = { mika: ['#7a4a2c', '#ffd9bf', '#ff9ac8', 'long'], ren: ['#2b2b2b', '#ffd9bf', '#4a8cff', 'short'], haruka: ['#1b1f4a', '#ffe0cc', '#e8e8f4', 'tail'], sato: ['#cfcfcf', '#f0c8a8', '#8a6aa8', 'bun'] };
+  // ---------- character sprites: only characters with a real image file get one ----------
+  G.SPRITES = { yui: 'assets/main-character.png', haruki: 'assets/haruki.png', mika: 'assets/mika.png', haruka: 'assets/haruka.png' };
   G.npcSprite = id => {
-    const c = document.createElement('canvas'); c.width = 32; c.height = 56; c.className = 'yui npc'; c.setAttribute('aria-hidden', 'true');
-    const x = c.getContext('2d'), [hair, skin, cloth, style] = SPR[id], r = (a, b, w, h, col) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
-    if (style === 'long') r(7, 8, 18, 34, hair); if (style === 'tail') { r(6, 8, 20, 14, hair); r(24, 14, 5, 24, hair); } if (style === 'bun') r(12, 0, 8, 6, hair);
-    r(8, 28, 16, 18, cloth); r(9, 46, 5, 10, '#3a3f6a'); r(18, 46, 5, 10, '#3a3f6a'); r(5, 29, 4, 14, skin); r(23, 29, 4, 14, skin);
-    r(9, 10, 14, 15, skin); r(9, 8, 14, 5, hair); r(8, 10, 3, 9, hair); r(21, 10, 3, 9, hair); r(12, 17, 2, 2, '#222'); r(18, 17, 2, 2, '#222'); r(14, 22, 4, 1, '#c66');
-    return c;
+    const src = G.SPRITES[id]; if (!src) return null;
+    const im = new Image(); im.src = src; im.alt = (G.CAST[id] || {}).en || id; im.className = 'yui npc portrait'; im.draggable = false;
+    im.onerror = () => { im.style.visibility = 'hidden'; };
+    return im;
   };
   G.story.update();
 })();

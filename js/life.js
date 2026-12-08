@@ -124,7 +124,7 @@
     const last = S.stLast || (S.stLast = { day: S.day, minute: S.minute, ev: false });
     if (S.eventRun || last.ev) { last.ev = !!S.eventRun; last.day = S.day; last.minute = S.minute; return; } // event scenes jump the clock around: ignore them
     if (S.day > last.day) {
-      const hrs = clamp((1440 - last.minute) / 60 + 7, 2, 11);
+      const hrs = clamp((1440 - last.minute) / 60 + 7 - (S.flags.rough === last.day ? 3 : 0), 2, 11);
       S.fatigue = clamp(S.fatigue - hrs * 9, 0, 100); S.stress = clamp(S.stress - (hrs >= 7 ? 10 : 3), 0, 100); S.classMin = 0;
       dailyDecay();
       if (hrs < 6) G.toast(t('sleep_short'), 2400);

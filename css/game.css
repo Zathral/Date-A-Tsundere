@@ -345,3 +345,52 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 .scene .yui.npc.portrait { height: 92%; image-rendering: auto; animation: none; }
 .scene[data-duo="1"] #yui { left: 68%; }
 .scene .yui.npc.duo { left: 30%; height: 88%; }
+
+/* ---------- popups scroll instead of overflowing ---------- */
+.panel { overflow: hidden; }
+.log { min-height: 90px; }
+.toolbar, .composer { flex: 0 0 auto; }
+.gift-pop { flex: 0 0 auto; align-content: flex-start; max-height: 130px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scroll-behavior: smooth; touch-action: pan-y; }
+#mapPop { max-height: 260px; }
+.choices { flex: 0 0 auto; max-height: 210px; overflow-y: auto; overscroll-behavior: contain; }
+
+/* ---------- fluid input ---------- */
+.composer { align-items: flex-end; }
+.composer .send { align-self: flex-end; height: calc(14px * 1.4 + 22px); }
+.field { position: relative; flex: 1; min-width: 0; background: #fff; border: 3px solid var(--blue); border-radius: 19px; transition: border-color .2s, box-shadow .25s, opacity .2s; }
+.field:focus-within { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255,85,173,.18); }
+.field:has(.gtxt:disabled) { opacity: .6; }
+.gtxt, .ghost, .sizer { display: block; width: 100%; margin: 0; padding: 8px 14px; box-sizing: border-box; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1.4; white-space: pre-wrap; overflow-wrap: break-word; }
+.gtxt { height: calc(1.4em + 16px); max-height: 110px; border: 0; background: transparent; outline: 0; resize: none; overflow-y: auto; scrollbar-width: none; color: transparent; caret-color: transparent; position: relative; z-index: 1; transition: height .2s cubic-bezier(.4,.1,.2,1); }
+.gtxt::-webkit-scrollbar { display: none; }
+.gtxt::placeholder { color: #8da0d8; transition: color .2s; }
+.gtxt::selection { background: rgba(255,85,173,.28); }
+.field.leaving .gtxt::placeholder { color: transparent; }
+.ghost { position: absolute; inset: 0; pointer-events: none; color: #284aa4; overflow: hidden; }
+.sizer { position: absolute; left: -9999px; top: 0; visibility: hidden; pointer-events: none; }
+.caret { display: none; position: relative; }
+.field:focus-within .caret { display: inline; }
+.caret::before { content: '\2060'; }
+.caret::after { content: ''; position: absolute; left: -1.5px; top: 50%; width: 3px; height: 1.25em; margin-top: -.62em; border-radius: 3px; background: var(--pink); animation: caretBlink 1.1s ease-in-out infinite; }
+@keyframes caretBlink { 0%, 40% { opacity: 1; } 60%, 100% { opacity: 0; } }
+.fch { animation: chIn .26s cubic-bezier(.2,.9,.3,1.2) both; }
+.fout { animation: chOut .2s cubic-bezier(.5,0,.8,.4) both; }
+@keyframes chIn { from { font-size: 0; opacity: 0; } to { font-size: 1em; opacity: 1; } }
+@keyframes chOut { from { font-size: 1em; opacity: 1; } to { font-size: 0; opacity: 0; } }
+
+/* springy chat bubbles */
+.log > .entry { animation: bubbleIn .38s cubic-bezier(.2,.9,.3,1.25) both; }
+.entry.yui { transform-origin: bottom left; } .entry.player { transform-origin: bottom right; }
+@keyframes bubbleIn { from { opacity: 0; transform: translateY(12px) scale(.92); } to { opacity: 1; transform: none; } }
+
+/* comedy gags: shake the layout (not .game) */
+@keyframes fx-shake { 0%,100% { transform: none; } 10% { transform: translate(-14px, 6px) rotate(-.4deg); } 20% { transform: translate(12px, -8px) rotate(.4deg); } 30% { transform: translate(-10px, -4px); } 40% { transform: translate(9px, 5px); } 55% { transform: translate(-6px, 2px); } 70% { transform: translate(4px, -2px); } 85% { transform: translate(-2px, 1px); } }
+@keyframes fx-thud { 0%,100% { transform: none; } 15% { transform: translateY(16px) scale(1.01); } 35% { transform: translateY(-7px); } 60% { transform: translateY(3px); } }
+@keyframes fx-rumble { 0%,100% { transform: none; } 8% { transform: translate(-5px, 3px); } 16% { transform: translate(6px, -3px); } 24% { transform: translate(-4px, 2px); } 32% { transform: translate(5px, 3px); } 48% { transform: translate(-3px, -2px); } 64% { transform: translate(3px, 2px); } 80% { transform: translate(-2px, 1px); } }
+.layout.fx-shake { animation: fx-shake .45s cubic-bezier(.36,.07,.19,.97) both; }
+.layout.fx-thud { animation: fx-thud .5s ease-out both; }
+.layout.fx-rumble { animation: fx-rumble 1.1s linear both; }
+.sfx-word { position: absolute; z-index: 5; font: 900 44px/1 "Nunito", "M PLUS Rounded 1c", sans-serif; color: #fff; -webkit-text-stroke: 2px var(--pink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--blue), 0 6px 0 var(--blue-dark); pointer-events: none; animation: sfx-word 1.1s ease-out forwards; }
+@keyframes sfx-word { 0% { opacity: 0; transform: rotate(var(--r)) scale(.3); } 14% { opacity: 1; transform: rotate(var(--r)) scale(1.35); } 28% { transform: rotate(var(--r)) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--r)) translateY(-18px); } }
+.scene.flash::after { content: ""; position: absolute; inset: 0; z-index: 6; background: #fff; pointer-events: none; animation: flash .4s ease-out forwards; }
+@keyframes flash { 0% { opacity: .85; } 30% { opacity: .1; } 45% { opacity: .6; } 100% { opacity: 0; } }
