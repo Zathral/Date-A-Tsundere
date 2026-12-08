@@ -63,7 +63,7 @@ test('game asks for an API key before playing', async ({ page }) => {
 test('chat is a story page and Yui replies', async ({ page }) => {
   await stubGemini(true)(page);
   await page.goto(`${appUrl}?reset=1&selftest=1`);
-  await page.getByRole('button', { name: 'Chat' }).click();
+  await page.locator('.nav-btn[data-route="/chat"]').click();
   await expect(page.locator('#storyPage')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Story with Yui' })).toBeVisible();
   await expect(page.locator('#log .entry.yui')).toHaveCount(2);        // opening scene (<n> + <s>)
@@ -81,4 +81,11 @@ test('menu switches the whole game to Japanese', async ({ page }) => {
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: '日本語' }).click();
   await expect(page.locator('.nav-btn[data-route="/chat"]')).toHaveText('チャット');
+});
+
+test('big Chat button on the home screen opens the story page', async ({ page }) => {
+  await stubGemini(true)(page);
+  await page.goto(`${appUrl}?reset=1`);
+  await page.locator('.lesson-cta').click();
+  await expect(page.locator('#storyPage')).toBeVisible();
 });

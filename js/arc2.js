@@ -12,7 +12,7 @@
   const next = id => have(id) && S.day > S.evtLast[id];
   const inCh = k => () => S.ch === k && G.chapterOpen();
   const npcHere = id => G.where(id) === S.loc;
-  const trust = n => { S.trust = clamp(S.trust + n, 0, 10); G.save(); G.sideRefresh?.(); };
+  const trust = G.addTrust;
   const chain = id => () => { S.arcF.chain = id; };
   const CHAINED = { at: [] };                       // only started by chain(), never by the scheduler
   const OTHERS = ' Voice everyone except Yui in narration only, never in <s>.';

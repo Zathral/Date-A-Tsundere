@@ -755,6 +755,6 @@ RULES: This is a mature-leaning high-school drama, not a wholesome-only game. Ch
 
   G.start();
   const clearPrompt = () => { S.pendingChoice = null; S.quick = []; box.hidden = true; $('#giftPop', page).hidden = true; };
-  G.story = { director, send, update: updateScene, busy: () => busy, slot, present, sep, arrive, clearPrompt };
+  G.story = { director, send, update: updateScene, busy: () => busy, slot, present, sep, arrive, clearPrompt, canSkip };
   G.SCHOOL_AREA = SCHOOL_AREA; G.CHOICES = CHOICES;
 })();

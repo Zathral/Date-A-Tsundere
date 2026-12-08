@@ -18,7 +18,10 @@
   const next = id => have(id) && S.day > S.evtLast[id];                       // the day after an event
   const npcHere = id => G.where(id) === S.loc;
   const qs = id => (S.quests[id] ||= { stage: -1, day: 0 });
-  const tr = n => { S.trust = clamp(S.trust + n, 0, 10); G.save(); G.sideRefresh?.(); };
+  G.setTrust = v => { S.trust = clamp(Math.round((Number(v) || 0) * 10) / 10, 0, 10); G.save(); G.sideRefresh?.(); };
+  G.addTrust = n => G.setTrust((Number(S.trust) || 0) + n);
+  S.trust = clamp(Number(S.trust) || 0, 0, 10);   // repairs saves that already overflowed (the 25/10)
+  const tr = G.addTrust;
   const leads = () => ['l_mika', 'l_slip', 'l_ren', 'l_haruki'].filter(F).length;
   G.has = k => !!S.unl[k];
 
@@ -98,8 +101,11 @@
     const h = hintNow();
     return `<div class="quest"><b>📖 ${esc(c.title[L()])}</b>${rows}${h ? `<div class="sm">💡 ${esc(h)}</div>` : ''}</div>`;
   };
-  G.trustHtml = () => (S.ch >= 2 || S.arcF.cold)
-    ? `<div class="kv"><b>🤝 ${esc(t('arc_trust'))}</b><span>${S.trust}/10</span></div><div class="sbar teal"><i style="width:${S.trust * 10}%"></i></div>` : '';
+  G.trustHtml = () => {
+    if (!(S.ch >= 2 || S.arcF.cold)) return '';
+    const v = clamp(Math.round(Number(S.trust) || 0), 0, 10);
+    return `<div class="kv"><b>🤝 ${esc(t('arc_trust'))}</b><span>${v}/10</span></div><div class="sbar teal"><i style="width:${v * 10}%"></i></div>`;
+  };
 
   // ---------- gate the older content behind chapters / the cold war ----------
   const R = G.RANDOM_EVENTS;

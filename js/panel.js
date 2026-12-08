@@ -5,7 +5,7 @@
   const page = $('#storyPage'); if (!page) return;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const T = (en, ja) => ({ en, ja }), r1 = n => Math.round(n * 10) / 10, WX = { clear: '☀️', cloudy: '☁️', rain: '🌧️' };
-  S.sideOn ??= true; S.sideOpen ||= { now: 1, rel: 1, cond: 1, goals: 1, quests: 1, skills: 0, map: 1 };
+  S.sideOn ??= true; S.sideOpen ||= { now: 1, bills: 1, rel: 1, cond: 1, quests: 1, skills: 0 }; S.sideOpen.bills ??= 1;
 
   Object.assign(G.STR.en, {
     info_btn: 'Info', cast_btn: 'Characters', sec_now: 'Today', sec_rel: 'Relationships', sec_cond: 'Condition', sec_skills: 'Skills', sec_goals: 'Daily goals', sec_quests: 'Quests', sec_map: 'Map',
@@ -21,7 +21,7 @@
   });
 
   // ---------- side panel ----------
-  const SECS = ['now', 'rel', 'cond', 'skills', 'goals', 'quests'];
+  const SECS = ['now', 'bills', 'rel', 'cond', 'skills', 'quests'];
   const side = document.createElement('aside'); side.id = 'sidePanel'; side.className = 'side'; side.setAttribute('aria-label', 'Info');
   side.innerHTML = `<div class="side-top"><button class="chip-btn" type="button" data-cast="yui"></button></div>` + SECS.map(k => `<details class="sec" data-k="${k}"><summary></summary><div class="sec-b"></div></details>`).join('');
   page.prepend(side); page.classList.toggle('side-on', !!S.sideOn);
@@ -71,7 +71,7 @@
       return `<div class="gh">${t('g_acad')}</div>` + G.ACAD.map(k => row(k, true)).join('') + `<div class="gh">${t('g_core')}</div>` + ['charm', 'wit', 'grit', 'craft'].map(k => row(k, true)).join('') +
         `<div class="gh">${t('g_tone')}</div>` + G.VIBES.map(k => row(k, false)).join('') + (ex ? `<div class="sm">${t('last_exam')}: <b>${ex.g}</b> (${t('day')} ${ex.day})</div>` : '');
     },
-    goals() { return (G.goalsView ? G.goalsView() : []).map(g => `<div class="goal${g.ok ? ' ok' : ''}">${g.ok ? '✓' : '☐'} ${esc(g.text)}${g.p ? ` (${g.p[0]}/${g.p[1]})` : ''}</div>`).join('') || `<div class="sm">${t('none')}</div>`; },
+    bills() { return G.billsHtml ? G.billsHtml() : ''; },
     quests() {
       const act = G.questList().filter(q => !q.done);
       return (G.arcPanel ? G.arcPanel() : '') +
@@ -81,7 +81,7 @@
   let queued = false;
   function render() {
     if (!page.classList.contains('show')) return;
-    $('#sideToggle').textContent = '☰ ' + t('info_btn'); $('#castBtn').textContent = '👤 ' + t('cast_btn'); $('.side-top button', side).textContent = '👤 ' + t('cast_btn');
+    $('.side-top button', side).textContent = '👤 ' + t('cast_btn');
     SECS.forEach(k => { const d = $(`details[data-k="${k}"]`, side); $('summary', d).textContent = t('sec_' + k); $('.sec-b', d).innerHTML = sections[k](); });
   }
   G.sideRefresh = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; render(); }, 30); };

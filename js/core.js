@@ -8,7 +8,7 @@
   const params = new URLSearchParams(location.search);
   const G = window.G = { $, $$, clamp, params, jget, jset, listeners: {}, pages: {}, game: $('#game') };
   G.on = (e, f) => (G.listeners[e] ||= []).push(f);
-  G.emit = (e, ...a) => (G.listeners[e] || []).forEach(f => f(...a));
+  G.emit = (e, ...a) => (G.listeners[e] || []).forEach(f => { try { f(...a); } catch (err) { console.error(`[${e} listener]`, err); } });
 
   // Models: main first, fallback second
   G.MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
@@ -45,6 +45,7 @@
   const STR = {
     en: {
       nav_home: 'Home', nav_story: 'Journal', nav_chat: 'Chat', nav_gacha: 'Gacha', nav_shop: 'Shop',
+      cta_chat: 'Chat', cta_chat_sub: 'Talk to Yui',
       stat_aff: 'Affection Lv.', stat_day: 'Day', tab_mission: 'Mission', tab_event: 'Event',
       q_menu: 'Menu', q_gift: 'Gift', q_notice: 'Notice',
       mission_next: (min, title) => `Reach affection ${min}<br>for "${title}"`,
@@ -90,6 +91,7 @@
     },
     ja: {
       nav_home: 'ホーム', nav_story: '日記', nav_chat: 'チャット', nav_gacha: 'ガチャ', nav_shop: 'ショップ',
+      cta_chat: 'チャット', cta_chat_sub: 'ユイと話す',
       stat_aff: '好感度Lv.', stat_day: '日数', tab_mission: 'ミッション', tab_event: 'イベント',
       q_menu: 'メニュー', q_gift: 'プレゼント', q_notice: 'お知らせ',
       mission_next: (min, title) => `好感度${min}で<br>「${title}」`,
@@ -290,7 +292,7 @@
     const ev = G.nextEvent(), idx = (G.EVENTS || []).findIndex(e => e === ev) + 1, title = ev ? ev.title[G.settings.lang] : '';
     $('.mission-text').innerHTML = !ev ? t('mission_done') : S.affection >= ev.min ? t('mission_ready', title) : t('mission_next', ev.min, title);
     $('.event-copy').innerHTML = `${t('event_new')}<br><span>Event:0${idx || '-'}</span>`;
-    $('.lesson-text').innerHTML = `Event<small>Event:0${idx || '-'}</small>`;
+    $('.lesson-text').innerHTML = `${t('cta_chat')}<small>${S.intro ? (G.settings.lang === 'ja' ? `${S.day}日目` : `Day ${S.day}`) + ', ' + G.clock() : t('cta_chat_sub')}</small>`;
     $('[data-action="daily-gift"]').classList.toggle('ready', S.giftReady);
   };
 
