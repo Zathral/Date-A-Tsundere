@@ -65,13 +65,15 @@ html[lang="ja"] .lesson-text small { font-size: 15px; }
 .page.story .choice-btn.vibe-playful::before { background: var(--pink); }
 
 /* dock: only the actions that work right now */
-.page.story .dock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px; border: 3px solid var(--blue); border-radius: 20px; background: #fff; box-shadow: 0 3px 0 rgba(31, 70, 184, .3); }
+.page.story .dock { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px; border: 3px solid var(--blue); border-radius: 20px; background: #fff; box-shadow: 0 3px 0 rgba(31, 70, 184, .3); }
 .page.story .dock:not(:has(.dk:not([hidden]))) { display: none; }
 .page.story .dock .sp { flex: 1; }
 .page.story .dock .dk { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 0; border-radius: 14px; background: transparent; box-shadow: none; color: var(--blue); font-size: 12px; }
 .page.story .dock .dk[hidden] { display: none; }
 .page.story .dock .dk:hover:not(:disabled) { background: #eaf2ff; transform: none; filter: none; }
 .page.story .dock .dk.on { background: var(--blue); color: #fff; }
+#storyPage .dock .dk.on:hover:not(:disabled),
+.page.story .dock .dk.on:hover:not(:disabled) { background: var(--blue); color: #fff; filter: brightness(1.08); }
 .page.story .dock .dk.skip { color: #e0457b; }
 .page.story .dock .dk.next { background: linear-gradient(180deg, #ff6bb8, #ff3d9e); color: #fff; box-shadow: 0 2px 0 #b81d6c; }
 .page.story .dock .dk .bd { min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--pink); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
@@ -80,7 +82,19 @@ html[lang="ja"] .lesson-text small { font-size: 15px; }
 @keyframes dock-ping { 0% { box-shadow: 0 0 0 0 rgba(255, 85, 173, .55); } 80%, 100% { box-shadow: 0 0 0 9px rgba(255, 85, 173, 0); } }
 
 /* tray: one pop-up at a time, above the dock */
-.page.story .tray { max-height: 190px; overflow-y: auto; padding: 10px; border: 3px solid var(--blue); border-radius: 18px; background: #fff; box-shadow: 0 3px 0 rgba(31, 70, 184, .3); }
+.page.story .panel { min-height: 0; overflow: hidden; }
+.page.story .composer { flex-shrink: 0; }
+.page.story .tray {
+  flex-shrink: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 3px solid var(--blue);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(31, 70, 184, .3);
+}
+.page.story .tray:has(#mapPop:not([hidden])) { max-height: min(175px, 26dvh); }
 .page.story .tray:not(:has(.gift-pop:not([hidden]))) { display: none; }
 .page.story .tray .gift-pop { display: flex; flex-wrap: wrap; gap: 6px; max-height: none; padding: 0; overflow: visible; border: 0; background: none; }
 .page.story .tray .gift-pop[hidden] { display: none; }

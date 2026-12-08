@@ -59,7 +59,7 @@
     haruka: (d, h, we) => we ? (h < 13 ? 'library' : 'shrine') : (h >= 15 && h < 18 ? 'library' : null),
     sato: (d, h) => h >= 9 && h < 18 ? 'shopping' : null
   };
-  G.where = id => WHERE[id](S.day, Math.floor(S.minute / 60), G.weekend());
+  G.where = id => WHERE[id]?.(S.day, Math.floor(S.minute / 60), G.weekend()) ?? null;
   G.peopleAt = loc => Object.keys(WHERE).filter(id => G.where(id) === loc);
   G.yuiHere = () => {
     const s = G.story.slot();

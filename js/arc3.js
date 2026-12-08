@@ -89,9 +89,9 @@
   const w0 = G.where;
   G.where = id => {
     const h = Math.floor(S.minute / 60), we = G.weekend();
-    if (id === 'mei' && G.has('mei')) return we ? (h >= 14 && h < 20 ? 'nightmarket' : null) : (h >= 12 && h < 13 ? 'cafeteria' : (h >= 9 && h < 16 ? 'classroom' : null));
-    if (id === 'aizawa' && G.has('aizawa')) return !we && h >= 8 && h < 17 ? 'infirmary' : null;
-    if (id === 'danno' && G.has('danno')) return !we ? (h >= 15 && h < 19 ? 'court' : null) : (h >= 10 && h < 13 ? 'court' : null);
+    if (id === 'mei') return G.has('mei') ? (we ? (h >= 14 && h < 20 ? 'nightmarket' : null) : (h >= 12 && h < 13 ? 'cafeteria' : (h >= 9 && h < 16 ? 'classroom' : null))) : null;
+    if (id === 'aizawa') return G.has('aizawa') && !we && h >= 8 && h < 17 ? 'infirmary' : null;
+    if (id === 'danno') return G.has('danno') ? (!we ? (h >= 15 && h < 19 ? 'court' : null) : (h >= 10 && h < 13 ? 'court' : null)) : null;
     if (id === 'kaito' && G.has('court') && S.flags.kaito_met) return !we ? (h >= 15 && h < 18 ? 'court' : null) : (h >= 10 && h < 13 ? 'court' : null);
     if (id === 'haruka' && G.has('councilroom') && !we) { if (h >= 12 && h < 13) return 'councilroom'; if (h >= 15 && h < 18) return S.day % 2 ? 'councilroom' : 'library'; }
     return w0(id);
