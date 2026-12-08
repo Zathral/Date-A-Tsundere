@@ -10,6 +10,21 @@ html[lang="ja"] .lesson-text small { font-size: 15px; }
   50% { translate: 0 1.5px; }
 }
 
+/* Fix white flash on mouse-out & keep chat's pink buttons readable on hover */
+.page.story .send,
+.page.story .dock .dk.next {
+  background-color: #ff3d9e;
+  background-image: linear-gradient(180deg, #ff6bb8, #ff3d9e);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.page.story .send:hover:not(:disabled),
+.page.story .dock .dk.next:hover:not(:disabled) {
+  background-color: #eb2b8b;
+  background-image: linear-gradient(180deg, #ff58ae, #eb2b8b);
+  color: #fff;
+  filter: none;
+}
 
 /* ---------- chat panel (keeps the thin blue border and ruled paper from game.css) ---------- */
 .page.story .panel { gap: 10px; }
