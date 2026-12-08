@@ -246,7 +246,7 @@ Return ONLY JSON like {"move":"charm"}. Use "none" for ordinary conversation, an
         if (S.loc === 'shopping' && G.where('sato') === 'shopping') G.ITEMS.filter(i => i.shop).forEach(it => btns.push([`${G.itemName(it)} (${it.shop})`, () => buy(it)]));
       }
     }
-    const sig = btns.map(b => b[0]).join('|'); bar.hidden = !btns.length;
+    const sig = btns.map(b => b[0]).join('|'); bar.dataset.n = btns.length; if (!btns.length) bar.hidden = true;
     if (bar.dataset.sig === sig) return; bar.dataset.sig = sig; bar.innerHTML = '';
     btns.forEach(([label, fn, cls]) => { const b = el('button', 'chip-btn' + (cls ? ' ' + cls : ''), esc(label)); b.type = 'button'; b.addEventListener('click', fn); bar.append(b); });
   }

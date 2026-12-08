@@ -10,7 +10,7 @@
   const have = id => S.eventsDone.includes(id), F = k => !!S.arcF[k];
   const next = id => have(id) && S.day > S.evtLast[id];
   const inCh = k => () => S.ch === k && G.chapterOpen();
-  const trust = n => { S.trust = clamp(S.trust + n, 0, 10); G.save(); G.sideRefresh?.(); };
+  const trust = G.addTrust;
   const chain = id => () => { S.arcF.chain = id; };
   const CHAINED = { at: [] };
   const ONLY = n => ` Voice everyone except ${n} in narration only, never in <s>.`, OTHERS = ONLY('Yui');

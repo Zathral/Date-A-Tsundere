@@ -2,7 +2,7 @@
 // Load AFTER js/world.js
 (() => {
   const { $, S, clamp } = G, t = (...a) => G.t(...a), L = () => G.settings.lang;
-  S.unlocked ||= {}; S.rank ||= 0; S.shifts ||= 0; S.outfit ||= 'uniform'; S.wardrobe ||= ['uniform']; S.rival ||= { lead: 2 }; S.daily ||= null;
+  S.unlocked ||= {}; S.rank ||= 0; S.shifts ||= 0; S.outfit ||= 'uniform'; S.wardrobe ||= ['uniform']; S.rival ||= { lead: 2 }; 
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const T = (en, ja) => ({ en, ja });
@@ -16,76 +16,36 @@
   const duel = r => lead(r && r.tier === 'great' ? -2 : r && r.tier === 'corny' ? 1 : 0);
 
   Object.assign(G.STR.en, {
-    goals_btn: 'Goals', outfit_btn: 'Outfit', goals_title: "Today's goals",
-    goal_done: n => `Goal done: ${n}  +8 gems, +10 coins`, goals_all: 'All goals cleared! +20 gems',
+    outfit_btn: 'Outfit',
     wardrobe_title: 'Wardrobe', shop_title: 'Clothing stall', changed: n => `Now wearing: ${n}`, got_outfit: n => `New outfit: ${n}`, bought_o: n => `Bought: ${n}`,
     promoted: r => `Promoted to ${r}!`, area_new: n => `New area unlocked: ${n}`, prize: n => `Won: ${n}`,
     loc_arcade: 'Pixel Paradise Arcade', loc_bookstore: 'Hoshino Books', loc_aquarium: 'Seaside Aquarium',
     j_extra: 'Life', j_rank: (r, n) => `Cafe rank: ${r} (${n} shifts)`, j_rival: n => `Kaito's pull on Yui: ${n}/10`, j_outfit: o => `Wearing: ${o}`, j_areas: a => `Unlocked: ${a}`
   });
   Object.assign(G.STR.ja, {
-    goals_btn: '目標', outfit_btn: '服装', goals_title: '今日の目標',
-    goal_done: n => `目標達成: ${n}  ジェム+8、コイン+10`, goals_all: '全目標達成！ジェム+20',
+    outfit_btn: '服装',
     wardrobe_title: 'クローゼット', shop_title: '洋服の屋台', changed: n => `着替えた: ${n}`, got_outfit: n => `新しい服: ${n}`, bought_o: n => `購入: ${n}`,
     promoted: r => `昇進: ${r}！`, area_new: n => `新エリア解放: ${n}`, prize: n => `獲得: ${n}`,
     loc_arcade: 'ピクセルパラダイス', loc_bookstore: '星野書店', loc_aquarium: '海辺の水族館',
     j_extra: '生活', j_rank: (r, n) => `カフェの役職: ${r}（${n}回）`, j_rival: n => `カイトのアプローチ: ${n}/10`, j_outfit: o => `着ている服: ${o}`, j_areas: a => `解放済み: ${a}`
   });
 
-  // ================= DAILY GOALS =================
-  const vibeXp = () => G.VIBES.reduce((a, k) => a + (S.xp[k] || 0), 0), totalXp = () => G.STATS.reduce((a, k) => a + (S.xp[k] || 0), 0);
-  const COMMON = ['bedroom', 'home'];
-  const GOALS = [
-    { id: 'lunch', wd: true, en: 'Have lunch with Yui', ja: 'ユイとお昼を食べる', test: d => !!d.c.lunch },
-    { id: 'earn', en: 'Earn 30 coins', ja: 'コインを30枚稼ぐ', test: d => (d.c.earn || 0) >= 30, prog: d => [Math.min(30, d.c.earn || 0), 30] },
-    { id: 'aff', en: "Raise Yui's affection", ja: 'ユイの好感度を上げる', test: d => S.affection > d.snap.aff },
-    { id: 'vibe', en: 'Gain 10 Chill / Nonchalant / Playful XP', ja: 'まったり・クール・いたずらのXPを10稼ぐ', test: d => vibeXp() - d.snap.vibe >= 10, prog: d => [Math.min(10, vibeXp() - d.snap.vibe), 10] },
-    { id: 'visit', en: 'Visit 4 different places', ja: '4か所を訪れる', test: d => Object.keys(d.v).length >= 4, prog: d => [Math.min(4, Object.keys(d.v).length), 4] },
-    { id: 'move', en: 'Try a move in chat (flirt, banter, show off...)', ja: 'チャットで決めワザに挑戦する', test: d => !!d.c.move },
-    { id: 'event', en: 'Finish an event', ja: 'イベントを1つクリアする', test: () => G.allEvents().some(e => S.evtLast[e.id] === S.day) },
-    { id: 'xp', en: 'Gain 8 stat XP', ja: 'ステータスXPを8稼ぐ', test: d => totalXp() - d.snap.xp >= 8, prog: d => [Math.min(8, totalXp() - d.snap.xp), 8] },
-    { id: 'gift', en: 'Give Yui a gift', ja: 'ユイにプレゼントをあげる', test: d => S.gifts.length > d.snap.gifts },
-    { id: 'shift', en: 'Work a cafe shift', ja: 'カフェでバイトする', test: d => !!d.c.shift }
-  ];
-  function daily() {
-    if (S.daily && S.daily.day === S.day) return S.daily;
-    if (S.daily && S.flags.kaito_met) lead(S.affection <= S.daily.snap.aff ? 1 : S.affection - S.daily.snap.aff >= 2 ? -1 : 0); // Kaito gains ground if you ignore Yui
-    let seed = S.day * 9301 + 49297; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; // same goals if you reload
-    const ids = GOALS.filter(g => g.wd == null || g.wd === !G.weekend()).map(g => g.id);
-    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    return (S.daily = { day: S.day, ids: ids.slice(0, 3), done: [], c: {}, v: {}, snap: { aff: S.affection, vibe: vibeXp(), xp: totalXp(), gifts: S.gifts.length } });
+  // ================= RIVAL PRESSURE (used to live inside the daily goals) =================
+  // Kaito gains ground on days when things with Yui did not improve.
+  function rivalTick() {
+    const snap = S.rivalSnap;
+    if (snap && snap.day === S.day) return;
+    if (snap && S.flags.kaito_met) lead(S.affection <= snap.aff ? 1 : S.affection - snap.aff >= 2 ? -1 : 0);
+    S.rivalSnap = { day: S.day, aff: S.affection }; G.save();
   }
-  G.track = (kind, n = 1) => { const d = daily(); d.c[kind] = (d.c[kind] || 0) + n; G.save(); check(); };
-  function check() {
-    const d = daily(); let n = 0;
-    d.ids.forEach(id => {
-      const g = GOALS.find(x => x.id === id);
-      if (!d.done.includes(id) && g && g.test(d)) { d.done.push(id); S.gems += 8; S.coins += 10; n++; G.toast(t('goal_done', g[L()]), 2600); G.sfx('chime'); }
-    });
-    if (n && d.done.length === d.ids.length) { S.gems += 20; setTimeout(() => G.toast(t('goals_all'), 3000), 2700); }
-    if (n) { G.save(); G.renderState(); labels(); }
-  }
+  G.track = () => {};   // other files still call this; life.js hooks the shift fatigue onto it
 
-  // ---------- toolbar buttons + popups ----------
+  // ---------- wardrobe button + popup ----------
   const tb = $('#storyPage .toolbar');
-  tb.insertAdjacentHTML('beforeend', '<button class="chip-btn" id="goalBtn" type="button"></button><button class="chip-btn" id="outfitBtn" type="button"></button>');
-  tb.insertAdjacentHTML('afterend', '<div class="gift-pop" id="goalPop" hidden></div><div class="gift-pop" id="outfitPop" hidden></div>');
-  const gp = $('#goalPop'), wp = $('#outfitPop');
-  function labels() {
-    const b = $('#goalBtn'); if (!b) return; const d = daily();
-    b.textContent = `📋 ${t('goals_btn')} ${d.done.length}/${d.ids.length}`; $('#outfitBtn').textContent = '👕 ' + t('outfit_btn');
-  }
-  function renderGoals() {
-    const d = daily(); gp.innerHTML = `<span class="muted">${t('goals_title')}</span>`;
-    d.ids.forEach(id => {
-      const g = GOALS.find(x => x.id === id), ok = d.done.includes(id), p = !ok && g.prog ? g.prog(d) : null;
-      gp.append(el('span', 'chip', `${ok ? '✓' : '☐'} ${esc(g[L()])}${p ? ` (${p[0]}/${p[1]})` : ''}`));
-    });
-    gp.hidden = false;
-  }
-  G.goalsView = () => { const d = daily(); return d.ids.map(id => { const g = GOALS.find(x => x.id === id), ok = d.done.includes(id); return { id, ok, text: g[L()], p: !ok && g.prog ? g.prog(d) : null }; }); };
-  $('#goalBtn').addEventListener('click', () => { wp.hidden = true; if (!gp.hidden) gp.hidden = true; else renderGoals(); });
-  $('#outfitBtn').addEventListener('click', () => { gp.hidden = true; if (!wp.hidden) return (wp.hidden = true); if (!G.canChange()) return G.toast(t('no_change')); renderWardrobe(false); });
+  tb.insertAdjacentHTML('beforeend', '<button class="chip-btn" id="outfitBtn" type="button"></button>');
+  tb.insertAdjacentHTML('afterend', '<div class="gift-pop" id="outfitPop" hidden></div>');
+  const wp = $('#outfitPop');
+  $('#outfitBtn').addEventListener('click', () => { if (!wp.hidden) return (wp.hidden = true); if (!G.canChange()) return G.toast(t('no_change')); renderWardrobe(false); });
   const wear = id => { if (!G.canChange()) return G.toast(t('no_change')); S.outfit = id; G.save(); wp.hidden = true; G.toast(t('changed', OUTFITS[id][L()])); G.story.update(); };
 
   // ================= OUTFITS =================
@@ -352,13 +312,6 @@
     if (S.shifts) out += `\nJOB: the player works part-time at Cafe Komorebi as ${RANKS[S.rank].en} (${S.shifts} shifts).`;
     return out;
   };
-  G.on('scene', () => {
-    const d = daily(), sl = G.story.slot();
-    if (!COMMON.includes(S.loc)) d.v[S.loc] = 1;
-    if (sl.id === 'lunch' && G.story.present() && !S.talk && !S.phone && !S.pendingChoice) d.c.lunch = 1;
-    if (S.eventsDone.includes('fireworks')) grantOutfit('yukata');
-    check(); labels();
-  });
-  G.on('lang', labels);
-  Object.keys(S.unlocked).forEach(addPlace); applyCafe(); labels();
+  G.on('scene', () => { rivalTick(); if (S.eventsDone.includes('fireworks')) grantOutfit('yukata'); });
+  Object.keys(S.unlocked).forEach(addPlace); applyCafe();
 })();

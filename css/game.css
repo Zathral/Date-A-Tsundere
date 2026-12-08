@@ -286,7 +286,6 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 .entry.yui.cont { margin-top: -6px; }
 
 /* ---------- v10: side panel, character window, Haruki, misc ---------- */
-#goalBtn, #goalPop { display: none !important; }              /* daily goals live in the side panel now */
 .page.story.show.side-on { grid-template-columns: 228px minmax(0, 1.15fr) minmax(0, 1fr); }
 .side { display: none; }
 .page.story.side-on > .side { display: flex; }
